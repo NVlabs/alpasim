@@ -80,7 +80,7 @@ alpasim-tools = { workspace = true }
 alpasim_driver = { workspace = true }
 alpasim_transfuser = { workspace = true }
 alpasim_wizard = { workspace = true }
-trajdata-alpasim = { git = "https://github.com/NVlabs/trajdata", rev = "64b4baec4c70361e8ab03d72325ffa62df02a22c" }
+trajdata-alpasim = { git = "https://github.com/NVlabs/trajdata", rev = "51a94412260be4d26abe4fcb2d753ac65db00efb" }
 alpasim-trafficsim = { workspace = true }
 
 [tool.uv]
