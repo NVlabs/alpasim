@@ -4,7 +4,7 @@ It should be sorted by date (more recent on top) and link to MRs which introduce
 
 ## Unreleased
 
-- AlpaSim's gRPC and vector map bindings can run with protobuf 5 and 6.
+- AlpaSim's gRPC bindings can run with protobuf 5 and 6.
 
 ## November 2026 public sync updates (27.11.26)
 
