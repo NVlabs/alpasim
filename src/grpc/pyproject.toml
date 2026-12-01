@@ -12,7 +12,7 @@ dependencies = [
   "grpcio-tools",
   "setuptools<82",  # pkg_resources removed in v82; grpcio-tools still imports it
   "dataclasses-json>=0.6.7",
-  "protobuf>=4.0.0,<5.0.0",
+  "protobuf>=4.0.0,<7",
   "numpy",
   "pytest",
   "pytest-asyncio",
