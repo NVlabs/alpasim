@@ -11,11 +11,10 @@ located in `src/wizard/configs/deploy/`:
 
 - **Local workstation**: `local.yaml`
 - **Wizard-managed OmniDreams renderer**: `managed_flashdreams.yaml`
-- **External OmniDreams renderer**: `external_video_model.yaml`
+- **External video-model renderer**: `external_video_model.yaml` for OmniDreams or Cosmos3 Sim-Auto
 
-The default renderer path is NuRec-backed. OmniDreams runs use FlashDreams behind the same
-`renderer` endpoint; see [VIDEO_MODEL.md](VIDEO_MODEL.md) for the renderer-specific chunking,
-camera, and deployment constraints.
+NuRec is the default. All three renderers use the same `renderer` endpoint. For camera,
+chunking, and deployment constraints, see the [video-model guide](VIDEO_MODEL.md).
 
 #### Understanding the Configuration
 
@@ -108,10 +107,12 @@ For NRE-backed renderer deployments, tune these together:
 
 Recent OSS deploy configs prefer `replicas_per_container: 1` plus higher `--max-workers`.
 
-For OmniDreams/FlashDreams deployments, start with
-`runtime.endpoints.renderer.n_concurrent_rollouts=1` and the `+chunking=8frame` preset from
-[VIDEO_MODEL.md](VIDEO_MODEL.md). Scale only after the
-renderer server, driver cadence, and GPU memory headroom are known to be stable.
+For video-model deployments, start with `runtime.endpoints.renderer.n_concurrent_rollouts=1`.
+Use `+chunking=8frame` for the [OmniDreams recipe](renderers/omnidreams.md).
+The [managed Cosmos3 Sim-Auto preset](renderers/cosmos3_sim_auto.md) selects
+native chunking by default.
+Match the driver cadence to the selected preset. For Cosmos3 Sim-Auto, run one rollout per
+endpoint and add renderer processes to scale.
 
 ### How do I change the model?
 

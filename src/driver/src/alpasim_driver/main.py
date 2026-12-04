@@ -1189,36 +1189,32 @@ class EgoDriverService(EgodriverServiceServicer):
         ]
 
 
-def serve(cfg: DriverConfig, ready_event: threading.Event | None = None) -> None:
+def serve(cfg: DriverConfig, startup: Future[None] | None = None) -> None:
     """Start the gRPC server with the driver service.
 
     Args:
         cfg: Driver configuration.
-        ready_event: Optional event to signal when the service is initialized.
+        startup: Optional future to signal when the service is initialized.
             Used when the server runs in a background thread (GUI mode).
     """
-    server = grpc.server(ThreadPoolExecutor())
+    server = grpc.server(ThreadPoolExecutor(), options=(("grpc.so_reuseport", 0),))
 
     service = EgoDriverService(cfg=cfg)
-    add_EgodriverServiceServicer_to_server(service, server)
-
     address = f"{cfg.host}:{cfg.port}"
-    server.add_insecure_port(address)
-
-    server.start()
-    external_ip = _get_external_ip()
-    logger.info(
-        "Starting %s driver on %s (external IP: %s:%d)",
-        cfg.model.model_type,
-        address,
-        external_ip,
-        cfg.port,
-    )
-
-    if ready_event is not None:
-        ready_event.set()
-
     try:
+        add_EgodriverServiceServicer_to_server(service, server)
+        server.add_insecure_port(address)
+        server.start()
+        external_ip = _get_external_ip()
+        logger.info(
+            "Starting %s driver on %s (external IP: %s:%d)",
+            cfg.model.model_type,
+            address,
+            external_ip,
+            cfg.port,
+        )
+        if startup is not None:
+            startup.set_result(None)
         server.wait_for_termination()
     finally:
         server_stop = server.stop(grace=None)
@@ -1253,17 +1249,24 @@ def main(hydra_cfg: DriverConfig) -> None:
     if cfg.model.model_type == "manual":
         logger.info("Starting gRPC server in background thread (GUI mode)")
 
-        ready_event = threading.Event()
+        startup: Future[None] = Future()
+
+        def serve_in_background() -> None:
+            try:
+                serve(cfg, startup)
+            except BaseException as exc:
+                if startup.done():
+                    raise
+                startup.set_exception(exc)
+
         grpc_thread = threading.Thread(
-            target=serve,
-            args=(cfg, ready_event),
+            target=serve_in_background,
             name="grpc-server",
             daemon=True,
         )
         grpc_thread.start()
 
-        # Wait for the service (and ManualModel) to be created
-        ready_event.wait(timeout=30.0)
+        startup.result(timeout=30.0)
 
         # Run pygame loop on main thread using the singleton GUI instance
         if ManualModel._gui_instance is not None:

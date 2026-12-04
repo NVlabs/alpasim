@@ -8,6 +8,8 @@ server:
   max_workers: 8
   log_file: null
 
+# Traffic model answering simulate after handover: catk or track_idm.
+model: catk
 
 catk:
   device: cuda
@@ -15,7 +17,6 @@ catk:
   predict_static: false
   min_valid_history_steps: 5
   loader:
-    usdz_folder: ???  # set via CLI --usdz-folder or wizard volume mount
     # Service timing controls.
     num_history_steps: 16
     prediction_steps: 5

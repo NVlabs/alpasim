@@ -16,9 +16,9 @@ Core services include a renderer service, neural traffic simulator (coming soon)
 [controller/vehicle model](/src/controller), and a [runtime](/src/runtime) which drives the
 simulation loop by issuing calls to the respective services and produces logs. The default renderer
 uses the [Neural Rendering Engine (NRE)](https://www.nvidia.com/en-us/glossary/3d-reconstruction/),
-and the same `renderer` endpoint can also be backed by the
-[OmniDreams video-model renderer](VIDEO_MODEL.md). An [eval module](/src/eval) runs outside of the
-main simulation loop and consumes the logs to compute metrics for autonomous driving.
+and the same `renderer` endpoint supports [OmniDreams and Cosmos3 Sim-Auto](VIDEO_MODEL.md).
+An [eval module](/src/eval) runs outside of the main simulation loop and consumes the logs to
+compute metrics for autonomous driving.
 
 The simulator interfaces with [a driver](/src/driver) - the egovehicle policy network, which is the
 main target of the simulation and creates trajectories to complete the feedback loop. The services

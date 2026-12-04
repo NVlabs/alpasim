@@ -18,6 +18,7 @@ from tqdm import tqdm
 from eval.aggregation import processing
 from eval.aggregation.processing import ProcessedMetricDFs
 from eval.data import CameraProjector, ScenarioEvalInput, SimulationResult
+from eval.online_map import SelectionReason
 from eval.schema import EvalConfig, MapElements, VideoLayout
 from eval.video_data import ShapelyMap
 from eval.video_reasoning_overlay_utils import render_reasoning_overlay_style_video
@@ -49,7 +50,7 @@ def reasoning_label(reasoning_text: str | None) -> str | None:
 
 def render_and_save_video(
     simulation_result: SimulationResult,
-    processed_metric_dfs: ProcessedMetricDFs,
+    processed_metric_dfs: processing.UnprocessedMetricsDFs,
     output_dir: str,
     cfg: EvalConfig,
     clipgt_id: str,
@@ -160,7 +161,13 @@ def render_video_from_eval_result(
 
         # Process metrics for video (need ProcessedMetricDFs for video rendering)
         unprocessed_metrics = processing.UnprocessedMetricsDFs(metrics_df)
-        processed_metrics = unprocessed_metrics.process()
+        # Online-map gaps invalidate benchmark aggregation, but diagnostics must
+        # still render. Show raw per-frame coverage without an aggregate table.
+        processed_metrics = (
+            unprocessed_metrics
+            if simulation_result.online_map is not None
+            else unprocessed_metrics.process()
+        )
 
         render_and_save_video(
             simulation_result=simulation_result,
@@ -265,7 +272,7 @@ def get_ego_transform(
 
 def render_table(
     ax: plt.Axes,
-    processed_metric_dfs: ProcessedMetricDFs,
+    processed_metric_dfs: processing.UnprocessedMetricsDFs,
     clipgt_id: str,
     rollout_id: str,
     time: int,
@@ -425,7 +432,7 @@ def update_table(
 
 
 def create_video_animation(
-    processed_metrics_dfs: ProcessedMetricDFs,
+    processed_metrics_dfs: processing.UnprocessedMetricsDFs,
     sim_result: SimulationResult,
     cfg: EvalConfig,
     clipgt_id: str = "unknown",
@@ -446,10 +453,49 @@ def create_video_animation(
     """
     timestamps_us = sim_result.timestamps_us
     camera = sim_result.cameras.camera_by_logical_id[cfg.video.camera_id_to_render]
-    shapely_map = ShapelyMap.from_vec_map(sim_result.vec_map)
-    should_render_table = processed_metrics_dfs.df_wide_avg_t.shape[0] > 0
+    # With an online map, frames draw only their selected snapshot, starting from none.
+    shapely_map = ShapelyMap.from_vec_map(
+        sim_result.vec_map if sim_result.online_map is None else None
+    )
+    online_metrics: dict[int, dict[str, float]] = {}
+    if sim_result.online_map is not None:
+        for row in processed_metrics_dfs.unprocessed_df.filter(
+            pl.col("name").str.starts_with("online_map_")
+            | (pl.col("name") == "offroad")
+        ).iter_rows(named=True):
+            online_metrics.setdefault(row["timestamps_us"], {})[row["name"]] = row[
+                "values"
+            ]
+    snapshot_index = None
+    should_render_table = (
+        isinstance(processed_metrics_dfs, ProcessedMetricDFs)
+        and processed_metrics_dfs.df_wide_avg_t.shape[0] > 0
+    )
 
     fig, axs = _setup_fig()
+
+    map_status_artist = axs["table"].text(
+        0.02,
+        0.98,
+        "",
+        transform=axs["table"].transAxes,
+        va="top",
+        fontsize=8,
+        zorder=20,
+        bbox=dict(facecolor="white", alpha=0.9, edgecolor="none"),
+    )
+
+    if sim_result.online_map is not None:
+        axs["table"].text(
+            0.02,
+            0.65,
+            "Nearest-XY online map\nBlue: lane geometry\nBlack: road boundaries\n"
+            "UNKNOWN means insufficient\nmap support for a decision.\n\n"
+            "Raw frame diagnostics;\nno aggregate benchmark score.",
+            transform=axs["table"].transAxes,
+            va="top",
+            fontsize=8,
+        )
 
     first_image = camera.image_at_time(timestamps_us[0])
     img_w = first_image.size[0] if first_image else None
@@ -681,6 +727,49 @@ def create_video_animation(
         artist.set_transform(ego_transform + axs["map"].transData)
 
     def update(time: int) -> list[plt.Artist]:
+        nonlocal shapely_map, snapshot_index
+        if sim_result.online_map is not None:
+            metrics = online_metrics[int(time)]
+            snapshot_time = metrics["online_map_snapshot_timestamp_us"]
+            index = (
+                int(np.searchsorted(sim_result.online_map.timestamps_us, snapshot_time))
+                if np.isfinite(snapshot_time)
+                else None
+            )
+            if index is not None and (
+                index >= len(sim_result.online_map.timestamps_us)
+                or sim_result.online_map.timestamps_us[index] != snapshot_time
+            ):
+                raise ValueError(
+                    f"Unknown online-map snapshot timestamp: {snapshot_time}"
+                )
+            if index != snapshot_index:
+                for element in [
+                    *shapely_map.renderable_linestrings,
+                    *shapely_map.renderable_points,
+                ]:
+                    element.remove_artist()
+                shapely_map = ShapelyMap.from_vec_map(
+                    sim_result.online_map.vector_map(index)
+                    if index is not None
+                    else None
+                )
+                snapshot_index = index
+            reason = SelectionReason(int(metrics["online_map_selection_reason"]))
+            covered = bool(metrics["online_map_coverage"])
+            map_status_artist.set_color("darkgreen" if covered else "darkorange")
+            decision = (
+                ("OFFROAD" if metrics["offroad"] == 1.0 else "ON ROAD")
+                if covered
+                else "UNKNOWN"
+            )
+            snapshot_label = str(int(snapshot_time)) if index is not None else "none"
+            map_status_artist.set_text(
+                f"Online map | {'OBSERVED' if covered else 'UNKNOWN'} ({reason.name})\n"
+                f"Offroad decision: {decision}\n"
+                f"Snapshot: {snapshot_label} us\n"
+                f"Nearest XY: {metrics['online_map_snapshot_distance_m']:.2f} m"
+            )
         if should_render_table:
             update_table(table, processed_metrics_dfs, time)
         camera_artist = camera.render_image_at_time(time, axs["image"])
@@ -822,6 +911,8 @@ def create_video_animation(
         all_artists.append(command_text_artist)
         all_artists.append(nav_text_artist)
         all_artists.append(reasoning_text_artist)
+
+        all_artists.append(map_status_artist)
         # Keep camera axis locked to image extent
         if camera_artist is not None:
             array = camera_artist.get_array()

@@ -13,7 +13,7 @@ import contextlib
 import logging
 import os
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Executor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -74,14 +74,22 @@ logger = logging.getLogger(__name__)
 
 
 def _build_traffic_session_trajectory(unbound: UnboundRollout) -> geometry.Trajectory:
-    """Build the ego AABB trajectory used for traffic session initialization."""
-    ego_source = unbound.fork_ego_history
-    if ego_source is None:
-        ego_source = unbound.gt_ego_trajectory.clip(
-            unbound.egomotion_context_start_us,
-            unbound.end_timestamp_us + 1,
-        )
-    return ego_source.transform(
+    """Build the ego AABB trajectory used for traffic session initialization.
+
+    A fork's parent history can start long before the handoff. CATK crops its
+    map around the first poses it receives, so both sources start at the
+    egomotion context start.
+    """
+    ego_source = (
+        unbound.fork_ego_history
+        if unbound.fork_ego_history is not None
+        else unbound.gt_ego_trajectory
+    )
+    ego_trajectory = ego_source.clip(
+        unbound.egomotion_context_start_us,
+        unbound.end_timestamp_us + 1,
+    )
+    return ego_trajectory.transform(
         unbound.transform_ego_coords_ds_to_aabb,
         is_relative=True,
     )
@@ -149,7 +157,7 @@ class EventBasedRollout:
     frame_quality: FrameQualityService
     camera_catalog: CameraCatalog
     eval_config: EvalConfig
-    eval_executor: ProcessPoolExecutor
+    eval_executor: Executor
     # Globally shared on-disk cache reused across rollouts/runs to skip
     # re-rendering force-GT frames. ``None`` disables force-GT render caching.
     force_gt_frame_cache: ForceGtFrameCache | None = None
@@ -272,8 +280,9 @@ class EventBasedRollout:
 
         traj_aabb = trajectory.transform(ds_to_aabb, is_relative=True)
 
-        delta_start_us = (
-            int(trajectory.timestamps_us[0]) - self.unbound.control_timestep_us
+        # Recordings can start at timestamp zero; physics rejects negative times.
+        delta_start_us = max(
+            0, int(trajectory.timestamps_us[0]) - self.unbound.control_timestep_us
         )
         delta_end_us = int(trajectory.timestamps_us[-1])
 
@@ -742,7 +751,7 @@ def create_event_rollout(
     frame_quality: FrameQualityService,
     camera_catalog: CameraCatalog,
     eval_config: EvalConfig,
-    eval_executor: ProcessPoolExecutor,
+    eval_executor: Executor,
     force_gt_frame_cache: ForceGtFrameCache | None = None,
 ) -> EventBasedRollout:
     """Construct :class:`EventBasedRollout` with the active renderer service."""

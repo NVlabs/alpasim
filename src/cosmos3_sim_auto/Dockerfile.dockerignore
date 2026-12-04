@@ -1,0 +1,9 @@
+*
+!src/
+!src/cosmos3_sim_auto/
+!src/cosmos3_sim_auto/*.py
+!src/cosmos3_sim_auto/cosmos-framework-block-preview.patch
+!src/grpc/
+!src/grpc/alpasim_grpc/
+!src/grpc/alpasim_grpc/v0/
+!src/grpc/alpasim_grpc/v0/*.proto

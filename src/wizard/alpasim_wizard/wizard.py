@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from itertools import tee
 from typing import cast
 
 import git
@@ -16,7 +17,7 @@ import git
 from .configuration import ConfigurationManager
 from .context import WizardContext
 from .deployment import DockerComposeDeployment, SlurmDeployment, SlurmEnrootDeployment
-from .schema import AlpasimConfig, RunMethod
+from .schema import RunMethod
 
 logger = logging.getLogger("alpasim_wizard")
 
@@ -32,15 +33,6 @@ class AlpasimWizard:
     """
 
     context: WizardContext
-
-    @staticmethod
-    def create(cfg: AlpasimConfig) -> AlpasimWizard:
-        """Factory method to create AlpasimWizard instance."""
-
-        context = WizardContext.create(cfg)
-        return AlpasimWizard(
-            context=context,
-        )
 
     def maybe_clone_driver_code(self) -> None:
         """Clone driver code if configured."""
@@ -75,15 +67,21 @@ class AlpasimWizard:
         # Normal execution path
         self.maybe_clone_driver_code()
 
-        # Do this for all run methods to generate docker compose config files.
-        docker_compose_deployment = DockerComposeDeployment(self.context)
-        docker_compose_deployment.generate_docker_compose()
+        compose_context = self.context
+        if run_method.is_slurm:
+            # Allocate for the live deployment first. The preview reads those same numbers.
+            live_ports, preview_ports = tee(self.context.port_assigner)
+            self.context.port_assigner = live_ports
+            compose_context = replace(self.context, port_assigner=preview_ports)
 
         slurm_deployment: SlurmDeployment | None = None
         if run_method == RunMethod.SLURM:
             slurm_deployment = SlurmDeployment(self.context)
         elif run_method == RunMethod.SLURM_ENROOT:
             slurm_deployment = SlurmEnrootDeployment(self.context)
+
+        docker_compose_deployment = DockerComposeDeployment(compose_context)
+        docker_compose_deployment.generate_docker_compose()
 
         # Use docker compose container set for DOCKER_COMPOSE and NONE
         # (NONE generates docker-compose files that will be run manually)

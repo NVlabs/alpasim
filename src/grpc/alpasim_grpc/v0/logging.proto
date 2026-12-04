@@ -87,7 +87,7 @@ message LogEntry {
         // microservice requests and responses
         ///////
 
-        nre.grpc.protos.sensorsim.RGBRenderRequest render_request = 3;
+        nurec.grpc.protos.sensorsim.RGBRenderRequest render_request = 3;
         // we save responses separately, as individual files
 
         egodriver.DriveRequest driver_request = 4;
@@ -112,13 +112,13 @@ message LogEntry {
         egodriver.RouteRequest route_request = 17;
         egodriver.GroundTruthRequest ground_truth_request = 18;
 
-        nre.grpc.protos.sensorsim.AvailableCamerasRequest available_cameras_request = 19;
-        nre.grpc.protos.sensorsim.AvailableCamerasReturn available_cameras_return = 20;
+        nurec.grpc.protos.sensorsim.AvailableCamerasRequest available_cameras_request = 19;
+        nurec.grpc.protos.sensorsim.AvailableCamerasReturn available_cameras_return = 20;
 
-        nre.grpc.protos.sensorsim.AggregatedRenderRequest aggregated_render_request = 21;
+        nurec.grpc.protos.sensorsim.AggregatedRenderRequest aggregated_render_request = 21;
 
         common.Empty available_ego_masks_request = 22;
-        nre.grpc.protos.sensorsim.AvailableEgoMasksReturn available_ego_masks_return = 23;
+        nurec.grpc.protos.sensorsim.AvailableEgoMasksReturn available_ego_masks_return = 23;
 
         omnidreams.video_model.SessionRequest video_model_session_request = 24;
         omnidreams.video_model.SessionId video_model_session_id = 25;
@@ -126,7 +126,7 @@ message LogEntry {
         omnidreams.video_model.VideoChunkRequest video_model_chunk_request = 28;
         omnidreams.video_model.VideoChunkReturn video_model_chunk_return = 29;
 
-        nre.grpc.protos.sensorsim.BatchRGBRenderRequest batch_render_request = 30;
+        nurec.grpc.protos.sensorsim.BatchRGBRenderRequest batch_render_request = 30;
         frame_quality.FrameQualityResponse frame_quality_response = 31;
         egodriver.VectorizedObservation vectorized_observation = 32;
 

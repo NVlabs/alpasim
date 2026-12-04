@@ -2,8 +2,10 @@
 # Copyright (c) 2026 NVIDIA Corporation
 
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -22,9 +24,60 @@ from alpasim_grpc.v0.egodriver_pb2 import (
 from omegaconf import DictConfig, OmegaConf
 from PIL import Image
 
+import grpc
+
+from .. import main as driver
 from ..frame_cache import FrameCache
 from ..main import EgoDriverService
 from ..schema import DriverConfig
+
+
+def test_manual_driver_exits_when_port_is_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    services = []
+    servers = []
+    make_server = grpc.server
+
+    def capture_server(*args, **kwargs):
+        server = make_server(*args, **kwargs)
+        servers.append(server)
+        return server
+
+    def capture_service(cfg):
+        service = EgoDriverService(cfg)
+        services.append(service)
+        return service
+
+    window = Mock()
+    monkeypatch.setattr(driver.ManualModel, "_gui_instance", window)
+    monkeypatch.setattr(driver, "EgoDriverService", capture_service)
+    monkeypatch.setattr(driver.grpc, "server", capture_server)
+    with ThreadPoolExecutor() as executor:
+        occupied = make_server(executor, options=(("grpc.so_reuseport", 1),))
+        port = occupied.add_insecure_port("127.0.0.1:0")
+        occupied.start()
+        cfg = OmegaConf.create(
+            {
+                "host": "127.0.0.1",
+                "port": port,
+                "model": {"model_type": "manual", "device": "cpu"},
+                "inference": {"use_cameras": ["front"], "max_batch_size": 1},
+                "output_dir": "",
+            }
+        )
+        try:
+            with pytest.raises(RuntimeError, match="Failed to bind to address"):
+                driver.main.__wrapped__(cfg)
+            assert len(services) == 1
+            assert not services[0]._worker_thread.is_alive()
+            window.run_main_loop.assert_not_called()
+        finally:
+            for server in servers:
+                server.stop(grace=None).wait()
+            for service in services:
+                service.stop_worker()
+            occupied.stop(grace=None).wait()
 
 
 def _get_repo_root() -> Path:

@@ -31,27 +31,22 @@ Alpasim depends on access to the following:
     `docker` commands, add yourself to the docker group: `sudo usermod -aG docker $USER`
 - CUDA 12.8 or greater installed (see [here](https://developer.nvidia.com/cuda-downloads) for
   instructions)
-  - The NRE container uses CUDA 12.8, so your host NVIDIA driver must support it (driver version >=
-    570.x).
+  - The public NuRec 26.10 renderer requires NVIDIA driver R580 or newer.
 - Install the NVIDIA Container Toolkit (see
   [here](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html))
 
-## Optional: OmniDreams video-model renderer
+## Optional video-model renderers
 
-The default AlpaSim tutorial uses NuRec. To use
-[OmniDreams](https://github.com/nv-tlabs/omni-dreams) as the renderer backend, follow the
-[Video Model Renderer guide](VIDEO_MODEL.md) after completing the base setup above.
+The default tutorial uses NuRec. After completing the base setup, use the
+[Video Model Renderer guide](VIDEO_MODEL.md) to choose a video model.
 
-Additional requirements for this path:
+- [OmniDreams](renderers/omnidreams.md) uses a Wizard-managed FlashDreams image or an external
+  FlashDreams server. The managed recipe requires about 48 GB VRAM with VaVAM or about 96 GB
+  with Alpamayo 1.5.
+- [Cosmos3 Sim-Auto](renderers/cosmos3_sim_auto.md) uses a Wizard-managed image
+  for local runs and supports separate GPU placement for cluster runs.
 
-- A [FlashDreams](https://github.com/NVIDIA/flashdreams) checkout and a locally built
-  `flashdreams-alpasim:local` image for `deploy=managed_flashdreams`, or access to an external
-  OmniDreams gRPC server for `deploy=external_video_model`.
-- Hugging Face authentication for any gated OmniDreams, FlashDreams, driver, or scene assets needed
-  by the selected run.
-- Enough GPU memory for both the renderer and the selected driver. The managed FlashDreams preset
-  currently requires about 48 GB VRAM with the lightweight public single-view driver preset and
-  about 96 GB VRAM with the Alpamayo1.5 single-camera preset.
+Use Hugging Face authentication for gated model, driver, or scene assets needed by either setup.
 
 ## Dependency management
 
@@ -85,8 +80,8 @@ All members share one dependency resolution; there is no per-member version isol
 ## Troubleshooting
 
 **`CUDA_ERROR_UNSUPPORTED_PTX_VERSION` during NRE warmup**
-Your NVIDIA driver is too old for the CUDA version in the NRE container. Upgrade to driver >= 570.x
-(CUDA 12.8 support). Check your current version with `nvidia-smi`.
+Check your NVIDIA driver version with `nvidia-smi`. For the public NuRec 26.10
+container, upgrade to R580 or newer.
 
 **`GatedRepoError` when downloading scenes**
 You need to request access to the gated HuggingFace dataset. Visit

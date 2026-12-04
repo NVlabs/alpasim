@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import platform
 import shutil
 import stat
 import subprocess
@@ -22,15 +23,25 @@ from filelock import FileLock
 
 logger = logging.getLogger(__name__)
 
+# The tools run on the host, so download the build for the host architecture
+# (x86_64 or aarch64). Both architectures use the same versions.
+_MACHINE = platform.machine()
+_DEB_ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[_MACHINE]
+_UBUNTU_POOL = {
+    "x86_64": "https://archive.ubuntu.com/ubuntu/pool",
+    "aarch64": "https://ports.ubuntu.com/ubuntu-ports/pool",
+}[_MACHINE]
+
 # fuse-overlayfs: pre-built static binary from GitHub releases.
 _FUSE_OVERLAYFS_VERSION = "1.17"
 _FUSE_OVERLAYFS_URL = (
     "https://github.com/containers/fuse-overlayfs/releases/download/"
-    f"v{_FUSE_OVERLAYFS_VERSION}/fuse-overlayfs-x86_64"
+    f"v{_FUSE_OVERLAYFS_VERSION}/fuse-overlayfs-{_MACHINE}"
 )
-_FUSE_OVERLAYFS_SHA256 = (
-    "1684ef18c337702a0378a4e9942802770c83b11aed6a93c445d43e641a1f3c90"
-)
+_FUSE_OVERLAYFS_SHA256 = {
+    "x86_64": "1684ef18c337702a0378a4e9942802770c83b11aed6a93c445d43e641a1f3c90",
+    "aarch64": "34c9995c929dd52f45cca985858d7e58d9a9626104bc2610db218aaa11115c23",
+}[_MACHINE]
 
 # squashfuse: Ubuntu 18.04 packages. Version 0.1.103 supports the uid/gid FUSE
 # options used by Enroot while supporting older glibc versions. Bundle its
@@ -38,29 +49,32 @@ _FUSE_OVERLAYFS_SHA256 = (
 # Libraries are installed beside the tools and added to LD_LIBRARY_PATH by the
 # direct-Enroot launcher.
 _SQUASHFUSE_DEB_URL = (
-    "https://archive.ubuntu.com/ubuntu/pool/universe/s/squashfuse/"
-    "squashfuse_0.1.103-2_amd64.deb"
+    f"{_UBUNTU_POOL}/universe/s/squashfuse/squashfuse_0.1.103-2_{_DEB_ARCH}.deb"
 )
-_SQUASHFUSE_DEB_SHA256 = (
-    "3b51e7b4502876d03a745f017d5910ef43fb367f9f91db8cb517b3f4de84dac7"
-)
+_SQUASHFUSE_DEB_SHA256 = {
+    "x86_64": "3b51e7b4502876d03a745f017d5910ef43fb367f9f91db8cb517b3f4de84dac7",
+    "aarch64": "eb0807ba29725b8b3c793f5c5148d3e87d114950667b56d13e121c09a7c097c0",
+}[_MACHINE]
 _LIBSQUASHFUSE_DEB_URL = (
-    "https://archive.ubuntu.com/ubuntu/pool/universe/s/squashfuse/"
-    "libsquashfuse0_0.1.103-2_amd64.deb"
+    f"{_UBUNTU_POOL}/universe/s/squashfuse/libsquashfuse0_0.1.103-2_{_DEB_ARCH}.deb"
 )
-_LIBSQUASHFUSE_DEB_SHA256 = (
-    "92f21e67051ed629d2b6117e0d38d48e4899c9ae6edd9f83fcd288b18590ce91"
+_LIBSQUASHFUSE_DEB_SHA256 = {
+    "x86_64": "92f21e67051ed629d2b6117e0d38d48e4899c9ae6edd9f83fcd288b18590ce91",
+    "aarch64": "a60c3a24fe70257440c65e29110ef8efbd99462b5fe49c0215ed2cba2f0fcdc6",
+}[_MACHINE]
+_LIBFUSE2_DEB_URL = (
+    f"{_UBUNTU_POOL}/main/f/fuse/libfuse2_2.9.7-1ubuntu1_{_DEB_ARCH}.deb"
 )
-_LIBFUSE2_DEB_URL = "https://archive.ubuntu.com/ubuntu/pool/main/f/fuse/libfuse2_2.9.7-1ubuntu1_amd64.deb"
-_LIBFUSE2_DEB_SHA256 = (
-    "4f332bcabd466dbff28ad0614b5eaeef49a7ff9140c2cc3c1749a0ed06b0c75a"
-)
+_LIBFUSE2_DEB_SHA256 = {
+    "x86_64": "4f332bcabd466dbff28ad0614b5eaeef49a7ff9140c2cc3c1749a0ed06b0c75a",
+    "aarch64": "b292e89f44c403a862242be7c365ef446617c0e291bb7e4f6216e23095eb71b9",
+}[_MACHINE]
 _REQUIRED_TOOLS = ("fuse-overlayfs", "fusermount3", "squashfuse")
 # Library name -> its directory inside the extracted packages.
 _SQUASHFUSE_LIBRARIES = {
-    "libsquashfuse.so.0": "usr/lib/x86_64-linux-gnu",
-    "libfuseprivate.so.0": "usr/lib/x86_64-linux-gnu",
-    "libfuse.so.2": "lib/x86_64-linux-gnu",
+    "libsquashfuse.so.0": f"usr/lib/{_MACHINE}-linux-gnu",
+    "libfuseprivate.so.0": f"usr/lib/{_MACHINE}-linux-gnu",
+    "libfuse.so.2": f"lib/{_MACHINE}-linux-gnu",
 }
 _DOWNLOAD_ATTEMPTS = 3
 _DOWNLOAD_TIMEOUT_SECONDS = 60

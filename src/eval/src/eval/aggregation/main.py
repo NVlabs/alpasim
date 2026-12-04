@@ -73,6 +73,7 @@ def _aggregate_metrics(
     modifiers: list[MetricAggregationModifiers],
     failed_rollouts: list[FailedRolloutInput] | None = None,
     scene_score_config: SceneScoreConfig | None = None,
+    allow_aggregation_with_failed_rollouts: bool = False,
 ) -> ProcessedMetricDFs | None:
     """
     Aggregate metrics from job directories.
@@ -113,7 +114,9 @@ def _aggregate_metrics(
         len(all_dfs),
         len(job_dirs),
     )
-    df = pl.concat(all_dfs)
+    # Job dirs written before ``invalid_is_unknown`` existed lack the column; the
+    # aggregation fills it with False.
+    df = pl.concat(all_dfs, how="diagonal")
     return processing.aggregate_and_write_metrics_results_txt(
         df,
         force_same_run=True,
@@ -121,6 +124,7 @@ def _aggregate_metrics(
         additional_modifiers=modifiers,
         failed_rollouts=failed_rollouts,
         scene_score_config=scene_score_config,
+        allow_aggregation_with_failed_rollouts=allow_aggregation_with_failed_rollouts,
     )
 
 
@@ -160,6 +164,7 @@ def _run_aggregation_core(
         modifiers,
         failed_rollouts=failed_rollouts,
         scene_score_config=cfg.scene_score,
+        allow_aggregation_with_failed_rollouts=cfg.allow_aggregation_with_failed_rollouts,
     )
     if processed_dfs is None:
         logger.info(

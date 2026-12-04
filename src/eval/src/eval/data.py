@@ -8,6 +8,7 @@ import pickle
 from enum import StrEnum
 from typing import Callable, Iterable, Literal
 
+import cv2
 import matplotlib.image as mpimg
 import matplotlib.transforms as transforms
 import numpy as np
@@ -23,12 +24,32 @@ from PIL import Image, UnidentifiedImageError
 from scipy.spatial.transform import Rotation as R
 from trajdata.maps import VectorMap
 
+from eval.online_map import OnlineMap, load_online_map
 from eval.schema import EvalConfig, MetricVehicleConfig
 from eval.video_data import RenderableLineString
 
 logger = logging.getLogger("eval.data")
 
 BOTTOM_CENTER_EGO_LOC_FACTOR = 0.25
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class ExtrudedPolygon:
+    """A Shapely footprint extruded along world Z from bottom_z to top_z."""
+
+    footprint: shapely.Polygon
+    bottom_z: float
+    top_z: float
+
+    def overlaps_height(self, other: "ExtrudedPolygon") -> bool:
+        """Return whether the vertical intervals overlap or touch."""
+        return self.bottom_z <= other.top_z and other.bottom_z <= self.top_z
+
+    def intersects(self, other: "ExtrudedPolygon") -> bool:
+        """Return whether the volumes overlap or touch."""
+        return self.overlaps_height(other) and self.footprint.intersects(
+            other.footprint
+        )
 
 
 @dataclasses.dataclass
@@ -298,6 +319,18 @@ class RenderableTrajectory:
         lines = shapely.creation.linestrings(self.corners[:, 2:4])
         return self._maybe_rounded_bumper_lines(lines)  # type: ignore
 
+    def to_extruded_polygons(self) -> list[ExtrudedPolygon]:
+        """Build one collision volume per sampled box-center pose."""
+        if self.is_empty():
+            return []
+        half_height = self.raabb.size_z / 2
+        return [
+            ExtrudedPolygon(footprint, center_z - half_height, center_z + half_height)
+            for footprint, center_z in zip(
+                self.to_polygons(), self.positions[:, 2].tolist(), strict=True
+            )
+        ]
+
     def get_polygon_at_time(self, time: int) -> shapely.Polygon:
         return self.interpolate_to_timestamps(np.array([time])).to_polygons()[0]
 
@@ -518,6 +551,7 @@ class DriverResponseAtTime:
         query_time_us: int,
         ego_raabb: RAABB,
         ego_coords_rig_to_aabb_center: geometry.Pose,
+        pose_estimated_local_to_local: geometry.Pose,
         parse_unstructured_debug_info: bool = False,
     ) -> "DriverResponseAtTime":
         """Create DriverResponseAtTime from DriveResponse.
@@ -540,16 +574,18 @@ class DriverResponseAtTime:
             if "reasoning_text" in extra:
                 reasoning_text = extra["reasoning_text"]
 
-        # Selected trajectory
-        selected_traj = RenderableTrajectory.from_grpc_with_aabb(
-            driver_response.trajectory, ego_raabb
-        ).transform(ego_coords_rig_to_aabb_center, is_relative=True)
-
-        # Sampled trajectories
-        sampled_trajs = [
-            RenderableTrajectory.from_grpc_with_aabb(t, ego_raabb).transform(
-                ego_coords_rig_to_aabb_center, is_relative=True
+        def plan_in_true_local(
+            trajectory: common_pb2.Trajectory,
+        ) -> RenderableTrajectory:
+            return (
+                RenderableTrajectory.from_grpc_with_aabb(trajectory, ego_raabb)
+                .transform(pose_estimated_local_to_local)
+                .transform(ego_coords_rig_to_aabb_center, is_relative=True)
             )
+
+        selected_traj = plan_in_true_local(driver_response.trajectory)
+        sampled_trajs = [
+            plan_in_true_local(t)
             for t in driver_response.debug_info.sampled_trajectories
         ]
 
@@ -614,7 +650,11 @@ class DriverResponses:
     )
 
     def add_drive_response(
-        self, driver_response: DriveResponse, now_time_us: int, query_time_us: int
+        self,
+        driver_response: DriveResponse,
+        now_time_us: int,
+        query_time_us: int,
+        pose_estimated_local_to_local: geometry.Pose,
     ) -> None:
         """Helper class to fill in the driver responses when parsing ASL."""
         assert (
@@ -633,6 +673,7 @@ class DriverResponses:
                 self.ego_raabb,
                 self.ego_coords_rig_to_aabb_center,
                 parse_unstructured_debug_info=self.parse_unstructured_debug_info,
+                pose_estimated_local_to_local=pose_estimated_local_to_local,
             )
         )
 
@@ -972,10 +1013,10 @@ class TrafficPredictions:
 
 @dataclasses.dataclass
 class ActorPolygonsAtTime:
-    """Captures actor polygons at a given time. Crucially also has an STRtree.
+    """Snapshot of actor boxes and their indexed plan-view footprints.
 
     Elements:
-        * `bbox_polygons`: List of bounding box polygons for each agent.
+        * `boxes`: Upright collision volumes for each agent.
         * `yaws`: List of yaws for each agent.
         * `front_bumper_lines`: List of front bumper lines for each agent.
         * `rear_bumper_lines`: List of rear bumper lines for each agent.
@@ -984,8 +1025,7 @@ class ActorPolygonsAtTime:
         * `timestamp_us`: Timestamp in microseconds.
     """
 
-    # List of polygons for each agent at one point in time
-    bbox_polygons: list[shapely.Polygon]
+    boxes: list[ExtrudedPolygon]
     yaws: list[float]
     front_bumper_lines: list[shapely.LineString] | list[shapely.Polygon]
     rear_bumper_lines: list[shapely.LineString] | list[shapely.Polygon]
@@ -999,7 +1039,7 @@ class ActorPolygonsAtTime:
         time: int,
     ) -> "ActorPolygonsAtTime":
         """Helper function. Create ActorPolygonsAtTime from actor trajectories."""
-        bbox_polygons = []
+        boxes = []
         front_bumper_lines = []
         rear_bumper_lines = []
         agent_ids = []
@@ -1010,7 +1050,7 @@ class ActorPolygonsAtTime:
                 interpolated_trajectory = agent_traj.interpolate_to_timestamps(
                     np.array([time])
                 )
-                bbox_polygons.append(interpolated_trajectory.to_polygons()[0])
+                boxes.append(interpolated_trajectory.to_extruded_polygons()[0])
                 front_bumper_lines.append(
                     interpolated_trajectory.to_front_bumper_lines()[0]
                 )
@@ -1019,12 +1059,12 @@ class ActorPolygonsAtTime:
                 )
                 yaws.append(float(interpolated_trajectory.yaws[0]))
         return ActorPolygonsAtTime(
-            bbox_polygons=bbox_polygons,
+            boxes=boxes,
             yaws=yaws,
             front_bumper_lines=front_bumper_lines,
             rear_bumper_lines=rear_bumper_lines,
             agent_ids=agent_ids,
-            str_tree=shapely.STRtree(bbox_polygons),
+            str_tree=shapely.STRtree([box.footprint for box in boxes]),
             timestamp_us=time,
         )
 
@@ -1038,7 +1078,17 @@ class ActorPolygonsAtTime:
 
     def get_polygon_for_agent(self, agent_id: str) -> shapely.Polygon:
         """Get the polygon for a given agent id."""
-        return self.bbox_polygons[self.get_idx_for_agent(agent_id)]
+        return self.boxes[self.get_idx_for_agent(agent_id)].footprint
+
+    def get_intersecting_boxes(self, agent_id: str) -> list[ExtrudedPolygon]:
+        """Find other actor volumes intersecting this actor at the sampled time."""
+        index = self.get_idx_for_agent(agent_id)
+        box = self.boxes[index]
+        return [
+            self.boxes[i]
+            for i in self.str_tree.query(box.footprint)
+            if i != index and box.intersects(self.boxes[i])
+        ]
 
     def get_yaw_for_agent(self, agent_id: str) -> float:
         """Get the yaw for a given agent id."""
@@ -1057,7 +1107,7 @@ class ActorPolygonsAtTime:
     ) -> tuple[list[shapely.Polygon], list[str]]:
         """Get the polygons in a given radius."""
         indices = self.str_tree.query(center.buffer(radius), "intersects")
-        return [self.bbox_polygons[i] for i in indices], [
+        return [self.boxes[i].footprint for i in indices], [
             self.agent_ids[i] for i in indices
         ]
 
@@ -1099,14 +1149,14 @@ class ActorPolygonsAtTime:
         if only_agents is not None:
             polygons, agent_ids = zip(
                 *(
-                    (polygon, agent_id)
-                    for polygon, agent_id in zip(self.bbox_polygons, self.agent_ids)
+                    (box.footprint, agent_id)
+                    for box, agent_id in zip(self.boxes, self.agent_ids)
                     if agent_id in only_agents
                 )
             )
         else:
             polygons, agent_ids = (
-                (self.bbox_polygons, self.agent_ids)
+                ([box.footprint for box in self.boxes], self.agent_ids)
                 if max_dist is None
                 else self.get_polygons_in_radius(center, max_dist)
             )
@@ -1348,12 +1398,12 @@ class CameraProjector:
     _param_kind: str = dataclasses.field(init=False)
 
     def __post_init__(self) -> None:
-        self._param_kind = self.calibration.intrinsics.WhichOneof("camera_param")
+        intrinsics = self.calibration.intrinsics
+        self._param_kind = intrinsics.WhichOneof("camera_param")
         # rig_to_camera is the active pose of the camera in the rig. Its SE(3)
         # matrix maps camera coordinates into rig coordinates, so invert it to
         # express rig-frame points in camera coordinates.
-        self._rig_to_cam = self.calibration.rig_to_camera.as_se3()  # (4,4)
-        self._cam_to_rig = np.linalg.inv(self._rig_to_cam)
+        self._camera_from_rig = np.linalg.inv(self.calibration.rig_to_camera.as_se3())
         if self._param_kind in ["opencv_pinhole_param", "opencv_fisheye_param"]:
             self._init_pinhole_like()
         elif self._param_kind == "ftheta_param":
@@ -1363,22 +1413,36 @@ class CameraProjector:
                 f"Camera model {self._param_kind} not supported for projection "
                 f"(camera {self.calibration.logical_id})"
             )
-        self._maybe_scale_intrinsics()
+        self._pixel_scale: float | np.ndarray = 1.0
+        if self.actual_resolution is not None:
+            calibration_resolution = (intrinsics.resolution_w, intrinsics.resolution_h)
+            if min(calibration_resolution) <= 0:
+                raise ValueError(
+                    f"Camera {self.calibration.logical_id} has invalid calibration "
+                    f"resolution {calibration_resolution}"
+                )
+            self._pixel_scale = (
+                np.array(self.actual_resolution, dtype=float) / calibration_resolution
+            )
 
     def _init_pinhole_like(self) -> None:
-        """Initialize pinhole / fisheye parameters (distortion ignored)."""
-        if self._param_kind == "opencv_fisheye_param":
-            logger.warning(
-                "Using pinhole approximation for camera %s; distortion ignored",
-                self.calibration.logical_id,
-            )
-        param = self.calibration.intrinsics.opencv_pinhole_param
+        """Read the pixel intrinsics of the active OpenCV camera model."""
+        param = getattr(self.calibration.intrinsics, self._param_kind)
         self.fx = param.focal_length_x
         self.fy = param.focal_length_y
         self.cx = param.principal_point_x
         self.cy = param.principal_point_y
-        self.img_w = int(self.calibration.intrinsics.resolution_w)
-        self.img_h = int(self.calibration.intrinsics.resolution_h)
+        if self._param_kind == "opencv_fisheye_param":
+            if len(param.radial_coeffs) != 4:
+                raise ValueError(
+                    f"Camera {self.calibration.logical_id} fisheye calibration "
+                    f"must provide exactly 4 radial coefficients, got {len(param.radial_coeffs)}"
+                )
+            self._fisheye_matrix = np.array(
+                [[self.fx, 0, self.cx], [0, self.fy, self.cy], [0, 0, 1]]
+            )
+            self._fisheye_distortion = np.array(param.radial_coeffs)
+            self._fisheye_max_angle = param.max_angle
 
     def _init_ftheta(self) -> None:
         """Initialize f-theta projection parameters."""
@@ -1389,7 +1453,6 @@ class CameraProjector:
                 f"F-theta calibration missing angle_to_pixeldist_poly "
                 f"(camera {self.calibration.logical_id})"
             )
-        self._pix_to_angle = np.asarray(intr.pixeldist_to_angle_poly, dtype=float)
         self._ftheta_cx = intr.principal_point_x
         self._ftheta_cy = intr.principal_point_y
         self._ftheta_max_angle = intr.max_angle if intr.max_angle > 0 else None
@@ -1402,39 +1465,11 @@ class CameraProjector:
         self._ftheta_linear_matrix = np.array(
             [[linear_c, linear_d], [linear_e, 1.0]], dtype=float
         )
-        self.img_w = int(self.calibration.intrinsics.resolution_w)
-        self.img_h = int(self.calibration.intrinsics.resolution_h)
 
-    def _maybe_scale_intrinsics(self) -> None:
-        """Adjust intrinsics if actual image resolution differs from calibration."""
-        if self.actual_resolution is None:
-            return
-        actual_w, actual_h = self.actual_resolution
-        if actual_w == self.img_w and actual_h == self.img_h:
-            return
-        sx = actual_w / self.img_w
-        sy = actual_h / self.img_h
-        if self._param_kind in ["opencv_pinhole_param", "opencv_fisheye_param"]:
-            self.fx *= sx
-            self.fy *= sy
-            self.cx *= sx
-            self.cy *= sy
-            self.img_w = int(actual_w)
-            self.img_h = int(actual_h)
-        elif self._param_kind == "ftheta_param":
-            self._ftheta_cx *= sx
-            self._ftheta_cy *= sy
-            scale = (sx + sy) * 0.5
-            self._angle_to_pix *= scale
-            self.img_w = int(actual_w)
-            self.img_h = int(actual_h)
-
-    def _rig_to_camera(
-        self, points_rig: np.ndarray, transform: np.ndarray
-    ) -> np.ndarray:
+    def _rig_to_camera(self, points_rig: np.ndarray) -> np.ndarray:
         """Transform rig-frame points (N,3) to camera frame."""
-        rot = transform[:3, :3]
-        trans = transform[:3, 3]
+        rot = self._camera_from_rig[:3, :3]
+        trans = self._camera_from_rig[:3, 3]
         return (rot @ points_rig.T).T + trans
 
     def project_points(self, points_rig: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -1447,24 +1482,37 @@ class CameraProjector:
         if points_rig.size == 0:
             return np.empty((0, 2)), np.zeros((0,), dtype=bool)
 
-        pixels_pref, mask_pref = self._project_points_with_transform(
-            points_rig, self._cam_to_rig
-        )
-        return pixels_pref, mask_pref
-
-    def _project_points_with_transform(
-        self, points_rig: np.ndarray, transform: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray]:
+        pts_cam = self._rig_to_camera(points_rig)
         if self._param_kind == "ftheta_param":
-            return self._project_points_ftheta(points_rig, transform)
-        return self._project_points_pinhole(points_rig, transform)
+            pixels, mask = self._project_points_ftheta(pts_cam)
+        elif self._param_kind == "opencv_fisheye_param":
+            pixels, mask = self._project_points_fisheye(pts_cam)
+        else:
+            pixels, mask = self._project_points_pinhole(pts_cam)
+        # Scale the final pixels, including any lens distortion and cross-axis terms.
+        return pixels * self._pixel_scale, mask
+
+    def _project_points_fisheye(
+        self, pts_cam: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        x, y, z = pts_cam.T
+        valid = z > MIN_DEPTH_M
+        if self._fisheye_max_angle > 0:
+            valid &= np.arctan2(np.hypot(x, y), z) <= self._fisheye_max_angle
+        if not np.any(valid):
+            return np.empty((0, 2)), valid
+        pixels, _ = cv2.fisheye.projectPoints(
+            pts_cam[valid].reshape(-1, 1, 3),
+            np.zeros(3),
+            np.zeros(3),
+            self._fisheye_matrix,
+            self._fisheye_distortion,
+        )
+        return pixels.reshape(-1, 2), valid
 
     def _project_points_pinhole(
-        self,
-        points_rig: np.ndarray,
-        transform: np.ndarray,
+        self, pts_cam: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
-        pts_cam = self._rig_to_camera(points_rig, transform)
         x, y, z = pts_cam[:, 0], pts_cam[:, 1], pts_cam[:, 2]
         valid = z > MIN_DEPTH_M
         if not np.any(valid):
@@ -1475,24 +1523,13 @@ class CameraProjector:
         u = self.fx * xu + self.cx
         v = self.fy * yu + self.cy
 
-        in_frame = (u >= 0) & (u < self.img_w) & (v >= 0) & (v < self.img_h)
-        # Keep all points; axis limits will clip. Only depth/FOV filter applied.
-        in_frame[:] = True
-
-        mask = np.zeros_like(valid)
-        mask_indices = np.flatnonzero(valid)
-        mask[mask_indices[in_frame]] = True
-
-        pixels = np.stack([u[in_frame], v[in_frame]], axis=-1)
-        return pixels, mask
+        # Keep off-image points so the plot can clip line segments at its edges.
+        return np.stack([u, v], axis=-1), valid
 
     def _project_points_ftheta(
-        self,
-        points_rig: np.ndarray,
-        transform: np.ndarray,
+        self, pts_cam: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
         """Project using f-theta theta→radius polynomial."""
-        pts_cam = self._rig_to_camera(points_rig, transform)
         x, y, z = pts_cam[:, 0], pts_cam[:, 1], pts_cam[:, 2]
         xy_norm = np.hypot(x, y)
 
@@ -1516,12 +1553,8 @@ class CameraProjector:
         u = pixel_offsets[:, 0] + self._ftheta_cx
         v = pixel_offsets[:, 1] + self._ftheta_cy
 
-        in_frame = np.ones_like(u, dtype=bool)
-
-        valid = positive_z & within_fov & in_frame
-        mask = valid
-        pixels = np.stack([u[mask], v[mask]], axis=-1)
-        return pixels, mask
+        valid = positive_z & within_fov
+        return np.stack([u[valid], v[valid]], axis=-1), valid
 
     def project_trajectory(self, trajectory: RenderableTrajectory) -> np.ndarray:
         """Project an entire trajectory to pixel space; returns (M,2) pixels."""
@@ -2029,6 +2062,7 @@ class SimulationResult:
     )
     # See ScenarioEvalInput.force_gt_duration_us.
     force_gt_duration_us: int | None = None
+    online_map: OnlineMap | None = None
 
     @property
     def first_driven_timestamp_us(self) -> int | None:
@@ -2138,6 +2172,12 @@ class SimulationResult:
             scenario_input.routes if scenario_input.routes is not None else Routes()
         )
 
+        # Map-source precedence (see OnlineMapConfig.directory): the scene's sidecar,
+        # else its static map. The sidecar is required only without a usable static map.
+        usable_static_map = scenario_input.vec_map is not None and bool(
+            scenario_input.vec_map.lanes or scenario_input.vec_map.road_edges
+        )
+
         return cls(
             session_metadata=scenario_input.session_metadata,
             ego_coords_rig_to_aabb_center=scenario_input.ego_coords_rig_to_aabb_center,
@@ -2156,6 +2196,15 @@ class SimulationResult:
                 else NavInstructions()
             ),
             force_gt_duration_us=scenario_input.force_gt_duration_us,
+            online_map=(
+                load_online_map(
+                    cfg.online_map,
+                    scenario_input.session_metadata,
+                    required=not usable_static_map,
+                )
+                if cfg.online_map.directory is not None
+                else None
+            ),
         )
 
 
@@ -2234,6 +2283,12 @@ class MetricReturn:
     # Arbitrary info about the metric. Currently not used.
     info: str | None = None
 
+    # What valid=False means. False: the metric does not apply at that step, and
+    # aggregate() skips it. True: the step was not observed, so its outcome is
+    # unknown: aggregate() returns NaN unless a valid step shows the event, and
+    # offline aggregation excludes the rollout (aggregation/processing.py).
+    invalid_is_unknown: bool = False
+
     def aggregate(self) -> float:
         """Aggregate values over time according to the time_aggregation type.
 
@@ -2248,6 +2303,12 @@ class MetricReturn:
         """
         values = np.array(self.values, dtype=np.float64)
         valid = np.array(self.valid, dtype=bool)
+        if (
+            self.invalid_is_unknown
+            and not valid.all()
+            and not np.any(values[valid] > 0)
+        ):
+            return float("nan")
         valid_values = values[valid]
 
         if len(valid_values) == 0:
@@ -2278,7 +2339,7 @@ def create_metrics_dataframe(
 
     Returns:
         DataFrame with columns: name, timestamps_us, values, valid,
-        time_aggregation, scene_key, rollout_id, run_uuid, run_name.
+        time_aggregation, invalid_is_unknown, scene_key, rollout_id, run_uuid, run_name.
     """
     dictionaries = []
     for mr in metric_results:

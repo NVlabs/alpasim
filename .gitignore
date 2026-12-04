@@ -25,6 +25,7 @@ CLAUDE.md
 src/tools/run-on-slurm/runs
 src/tools/run-on-slurm/outputs
 data/drivers/*
+data/renderers/
 data/alpackages/*
 data/huggingface
 data/vavam-driver

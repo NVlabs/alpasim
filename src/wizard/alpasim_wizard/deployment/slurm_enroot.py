@@ -32,6 +32,12 @@ logger = logging.getLogger(__name__)
 # late hook that creates the destination inside the private overlay first.
 _ENROOT_HOOK_MOUNT_PATHS = frozenset({"/", "/proc", "/sys"})
 
+# Field names of ``SlurmEnrootDeployment._sqsh_fingerprint``, for log messages.
+_FINGERPRINT_FIELDS = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+
+# Minimum age of a node-local squash image before a cache hit refreshes its mtime.
+_LRU_TOUCH_INTERVAL_NS = 24 * 3600 * 1_000_000_000
+
 
 def _resolve_enroot_gpu_uuids(
     allocated_gpus: tuple[int, ...],
@@ -128,13 +134,21 @@ class SlurmEnrootDeployment(SlurmDeployment):
                     cache_hit = (
                         destination.is_file()
                         and destination.stat().st_size == source_size
-                        and self._sqsh_digest(destination) == digests[source_path]
+                        and self._cached_sqsh_digest(destination, records)
+                        == digests[source_path]
                     )
                     if cache_hit:
-                        destination.touch()
+                        # A touch changes the copy's identity and forces one more
+                        # hash, so refresh the eviction age only once a day.
+                        if (
+                            time.time_ns() - destination.stat().st_mtime_ns
+                            >= _LRU_TOUCH_INTERVAL_NS
+                        ):
+                            destination.touch()
                         logger.info("Using node-local squash image %s", destination)
                     else:
                         destination.unlink(missing_ok=True)
+                        records.pop(str(destination), None)
                         self._evict_sqsh_images(
                             cache_dir=cache_dir,
                             additional_bytes=source_size,
@@ -197,16 +211,30 @@ class SlurmEnrootDeployment(SlurmDeployment):
 
     @classmethod
     def _cached_sqsh_digest(cls, source: Path, records: dict) -> str:
-        """Reuse a prior full hash only while the file's identity is unchanged."""
+        """Reuse a prior full hash only while the file's identity is unchanged.
+
+        ``records`` maps a path to its fingerprint, digest and hash start time.
+        It holds both the shared source images and their node-local copies.
+        """
         fingerprint = cls._sqsh_fingerprint(source)
         record = records.get(str(source))
-        if (
-            record is not None
-            and record[0] == fingerprint
-            and record[2] - fingerprint[4] >= 2_000_000_000
-        ):
+        if record is None:
+            reason = "no recorded digest"
+        elif record[0] != fingerprint:
+            changed = [
+                name
+                for name, recorded, current in zip(
+                    _FINGERPRINT_FIELDS, record[0], fingerprint
+                )
+                if recorded != current
+            ]
+            reason = f"file identity changed ({', '.join(changed)})"
+        elif record[2] - fingerprint[4] < 2_000_000_000:
+            reason = "recorded hash is inside the ctime window"
+        else:
             logger.info("Startup timing: phase=squash_hash_reused path=%s", source)
             return record[1]
+        logger.info("Hashing squash image %s: %s", source, reason)
         # Shared filesystems can expose only whole-second ctime. A hash taken
         # in the same timestamp window cannot certify later same-size writes.
         started_ns = time.time_ns()

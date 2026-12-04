@@ -2,6 +2,7 @@
 # Copyright (c) 2025-2026 NVIDIA Corporation
 
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Point
 
 from eval.data import AggregationType, MetricReturn, SimulationResult
@@ -24,27 +25,39 @@ def _end_direction(gt_linestring: LineString) -> np.ndarray | None:
     return None
 
 
-def _lateral_distance_to_gt(
+def lateral_distances_to_gt(
     gt_linestring: LineString,
-    point: Point,
+    xy: np.ndarray,
     end_direction: np.ndarray | None,
-) -> float:
-    """Distance to the recorded path union its forward endpoint ray.
+) -> np.ndarray:
+    """Distance of each ``(N, 2)`` point to the recorded path union its forward endpoint ray.
 
     The ray separates longitudinal overshoot from lateral departure even when
     endpoint jitter puts the closest recorded point before the final station.
     Ordinary distance still determines the supported aggregation window.
     """
-    distance = float(gt_linestring.distance(point))
+    xy = np.asarray(xy, dtype=np.float64).reshape(-1, 2)
+    distance = shapely.distance(gt_linestring, shapely.points(xy))
     if end_direction is None:
         return distance
-
     end_point = np.asarray(gt_linestring.coords, dtype=np.float64)[-1, :2]
-    offset = np.array([point.x, point.y], dtype=np.float64) - end_point
-    if float(offset @ end_direction) <= 0:
-        return distance
-    lateral = float(abs(offset[0] * end_direction[1] - offset[1] * end_direction[0]))
-    return min(distance, lateral)
+    offset = xy - end_point
+    lateral = np.abs(offset[:, 0] * end_direction[1] - offset[:, 1] * end_direction[0])
+    beyond_end = offset @ end_direction > 0
+    return np.where(beyond_end, np.minimum(distance, lateral), distance)
+
+
+def _lateral_distance_to_gt(
+    gt_linestring: LineString,
+    point: Point,
+    end_direction: np.ndarray | None,
+) -> float:
+    """``lateral_distances_to_gt`` for one point."""
+    return float(
+        lateral_distances_to_gt(
+            gt_linestring, np.array([[point.x, point.y]]), end_direction
+        )[0]
+    )
 
 
 class GroundTruthScorer(Scorer):

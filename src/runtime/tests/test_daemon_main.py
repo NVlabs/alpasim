@@ -296,7 +296,7 @@ async def test_runtime_daemon_app_run_starts_and_stops_server(
     fake_server = _FakeServer()
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.grpc.aio.server",
-        lambda: fake_server,
+        lambda **_: fake_server,
     )
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.runtime_pb2_grpc.add_RuntimeServiceServicer_to_server",
@@ -316,6 +316,22 @@ async def test_runtime_daemon_app_run_starts_and_stops_server(
     assert fake_server.started is True
     assert fake_server.listen_address == "[::]:50051"
     assert fake_server.stop_grace == 10.0
+
+
+@pytest.mark.asyncio
+async def test_runtime_daemon_app_rejects_port_already_in_use() -> None:
+    listener = grpc.aio.server()
+    port = listener.add_insecure_port("0.0.0.0:0")
+    await listener.start()
+    try:
+        engine = SimpleNamespace(startup=AsyncMock(), shutdown=AsyncMock())
+        app = RuntimeDaemonApp(engine, f"0.0.0.0:{port}")
+        app.request_shutdown()
+
+        with pytest.raises(RuntimeError, match="Failed to bind"):
+            await app.run()
+    finally:
+        await listener.stop(0)
 
 
 @pytest.mark.asyncio
@@ -348,7 +364,7 @@ async def test_runtime_daemon_app_servicer_shutdown_request_stops_run(
 
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.grpc.aio.server",
-        lambda: fake_server,
+        lambda **_: fake_server,
     )
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.runtime_pb2_grpc.add_RuntimeServiceServicer_to_server",
@@ -390,7 +406,7 @@ async def test_runtime_daemon_app_shutdowns_engine_when_server_start_fails(
 
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.grpc.aio.server",
-        lambda: _FakeServer(),
+        lambda **_: _FakeServer(),
     )
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.runtime_pb2_grpc.add_RuntimeServiceServicer_to_server",
@@ -427,7 +443,7 @@ async def test_runtime_daemon_app_shutdowns_engine_when_server_stop_fails(
 
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.grpc.aio.server",
-        lambda: _FakeServer(),
+        lambda **_: _FakeServer(),
     )
     monkeypatch.setattr(
         "alpasim_runtime.daemon.app.runtime_pb2_grpc.add_RuntimeServiceServicer_to_server",

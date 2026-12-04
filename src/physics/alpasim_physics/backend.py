@@ -212,6 +212,18 @@ class PhysicsBackend:
                 )
 
                 try:
+                    # Each footprint sample counts once, even if both rays hit.
+                    support_xy_aabb = aabb_bottom_points[mask_up | mask_down, :2]
+                    if len(support_xy_aabb) < self.min_intersections or (
+                        np.linalg.matrix_rank(
+                            (support_xy_aabb - support_xy_aabb.mean(axis=0))
+                            @ predicted_pose[:2, :2].T
+                        )
+                        < 2
+                    ):
+                        raise InsufficientPointsFitPlane(
+                            f"Ground fit requires at least {self.min_intersections} samples spanning XY"
+                        )
                     with wp.ScopedTimer(
                         "fit_planes", active=self.profile, use_nvtx=True
                     ):
@@ -295,7 +307,7 @@ class PhysicsBackend:
                 f"plausible translation set at {self.translation_threshold_m}"
             )
         if (
-            rotation_max := np.abs(rot.as_euler("xyz", degrees=True).max())
+            rotation_max := np.abs(rot.as_euler("xyz", degrees=True)).max()
         ) > self.rotation_threshold_deg:
             raise HighRotation(
                 f"Predicted rotation of {rotation_max} degrees but maximum "

@@ -2,6 +2,8 @@
 # Copyright (c) 2025-2026 NVIDIA Corporation
 
 import logging
+import os
+import stat
 import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -895,3 +897,138 @@ def test_query_by_clip_ids_duplicate_nre_versions_warns(tmp_path: Path, caplog):
     assert results[0].source.usdz_uuid == "uuid-bbb"  # newest by last_modified
     assert "clipgt-scene-1" in caplog.text
     assert "multiple NRE versions" in caplog.text
+
+
+def test_sceneset_links_local_artifacts_through_all_usdzs(tmp_path: Path) -> None:
+    """Local artifacts get an all-usdzs link, relative inside the cache, absolute outside."""
+    cache = tmp_path / "cache"
+    inside = cache / "rl_gym" / "clipgt-a" / "uuid-a.usdz"
+    outside = tmp_path / "elsewhere" / "uuid-b.usdz"
+    for path in (inside, outside):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(path.name.encode())
+    catalog = pl.DataFrame(
+        {
+            "uuid": ["uuid-a", "uuid-b"],
+            "path": [str(inside), str(outside)],
+            "artifact_repository": ["local", "local"],
+        }
+    )
+    manager = USDZManager(clip_catalog=catalog, cache_dir=str(cache))
+    Path(manager.all_usdzs_dir).mkdir(parents=True)
+    Path(manager.scenesets_dir).mkdir(parents=True)
+
+    sceneset = Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"]))
+    # A second Wizard materializing the same sceneset reuses every link.
+    assert Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"])) == sceneset
+
+    all_usdzs = Path(manager.all_usdzs_dir)
+    assert (all_usdzs / "uuid-a.usdz").readlink() == Path(
+        "../rl_gym/clipgt-a/uuid-a.usdz"
+    )
+    assert (all_usdzs / "uuid-b.usdz").readlink() == outside.resolve()
+    assert (sceneset / "uuid-a.usdz").read_bytes() == b"uuid-a.usdz"
+    assert (sceneset / "uuid-b.usdz").read_bytes() == b"uuid-b.usdz"
+
+
+def test_cached_link_to_another_file_is_rejected(tmp_path: Path) -> None:
+    """An all-usdzs entry that resolves elsewhere is not silently reused."""
+    cache = tmp_path / "cache"
+    local = cache / "rl_gym" / "uuid-a.usdz"
+    other = cache / "other.usdz"
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"local")
+    other.write_bytes(b"other")
+    catalog = pl.DataFrame(
+        {"uuid": ["uuid-a"], "path": [str(local)], "artifact_repository": ["local"]}
+    )
+    manager = USDZManager(clip_catalog=catalog, cache_dir=str(cache))
+    Path(manager.all_usdzs_dir).mkdir(parents=True)
+    Path(manager.scenesets_dir).mkdir(parents=True)
+    (Path(manager.all_usdzs_dir) / "uuid-a.usdz").symlink_to(other)
+
+    with pytest.raises(RuntimeError, match="does not resolve to the local artifact"):
+        manager.create_sceneset_directory(["uuid-a"])
+
+
+def _local_manager(tmp_path: Path, uuids: list[str]) -> USDZManager:
+    cache = tmp_path / "cache"
+    paths = [cache / "local" / f"{uuid}.usdz" for uuid in uuids]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(path.name.encode())
+    catalog = pl.DataFrame(
+        {
+            "uuid": uuids,
+            "path": [str(path) for path in paths],
+            "artifact_repository": ["local"] * len(uuids),
+        }
+    )
+    manager = USDZManager(clip_catalog=catalog, cache_dir=str(cache))
+    Path(manager.all_usdzs_dir).mkdir(parents=True)
+    Path(manager.scenesets_dir).mkdir(parents=True)
+    return manager
+
+
+def test_complete_sceneset_is_reused_without_artifact_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = _local_manager(tmp_path, ["uuid-a", "uuid-b"])
+    sceneset = Path(manager.create_sceneset_directory(["uuid-b", "uuid-a"]))
+    marker = sceneset / USDZManager.SCENESET_COMPLETE_MARKER
+    assert marker.read_text() == "uuid-a\nuuid-b\n"
+
+    async def fail_download(uuids: list[str]) -> None:
+        raise AssertionError("a complete sceneset must not check its artifacts")
+
+    monkeypatch.setattr(manager, "_download_artifacts", fail_download)
+    assert Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"])) == sceneset
+
+
+def test_sceneset_without_completion_marker_is_completed(tmp_path: Path) -> None:
+    """A sceneset that a killed Wizard left half built is built again."""
+    manager = _local_manager(tmp_path, ["uuid-a", "uuid-b"])
+    sceneset = Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"]))
+    (sceneset / USDZManager.SCENESET_COMPLETE_MARKER).unlink()
+    (sceneset / "uuid-b.usdz").unlink()
+    (Path(manager.all_usdzs_dir) / "uuid-b.usdz").unlink()
+
+    assert Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"])) == sceneset
+
+    assert (sceneset / "uuid-b.usdz").read_bytes() == b"uuid-b.usdz"
+    assert (sceneset / USDZManager.SCENESET_COMPLETE_MARKER).exists()
+
+
+def test_new_sceneset_gives_group_full_access(tmp_path: Path) -> None:
+    """Another user's Wizard can complete the directory and write its marker."""
+    manager = _local_manager(tmp_path, ["uuid-a"])
+    previous_umask = os.umask(0o077)
+    try:
+        sceneset = Path(manager.create_sceneset_directory(["uuid-a"]))
+    finally:
+        os.umask(previous_umask)
+
+    assert sceneset.stat().st_mode & stat.S_IRWXG == stat.S_IRWXG
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes any directory")
+def test_unwritable_sceneset_without_marker_is_reused(tmp_path: Path) -> None:
+    """A complete directory built before markers by another user is reused unmarked."""
+    manager = _local_manager(tmp_path, ["uuid-a", "uuid-b"])
+    sceneset = Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"]))
+    (sceneset / USDZManager.SCENESET_COMPLETE_MARKER).unlink()
+    sceneset.chmod(0o555)
+    try:
+        assert Path(manager.create_sceneset_directory(["uuid-a", "uuid-b"])) == sceneset
+        assert not (sceneset / USDZManager.SCENESET_COMPLETE_MARKER).exists()
+    finally:
+        sceneset.chmod(0o755)
+
+
+def test_completion_marker_for_other_uuids_is_rejected(tmp_path: Path) -> None:
+    manager = _local_manager(tmp_path, ["uuid-a"])
+    sceneset = Path(manager.create_sceneset_directory(["uuid-a"]))
+    (sceneset / USDZManager.SCENESET_COMPLETE_MARKER).write_text("uuid-z\n")
+
+    with pytest.raises(RuntimeError, match="does not list the UUIDs"):
+        manager.create_sceneset_directory(["uuid-a"])

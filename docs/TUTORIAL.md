@@ -18,9 +18,8 @@ AlpaSim consists of multiple networked microservices (renderer, physics simulati
 controller, driver, traffic simulation). The AlpaSim runtime requests observed video frames from the
 renderer and egomotion history from the controller, communicates with the physics microservice to
 constrain actors to the road surface, and provides the information to the driver, with the
-expectation of receiving driving decisions in return to close the loop. The default renderer uses
-NuRec, and the same `renderer` service interface can also be backed by OmniDreams through
-FlashDreams.
+expectation of receiving driving decisions in return to close the loop. The `renderer` endpoint
+uses NuRec by default and also supports the OmniDreams and Cosmos3 Sim-Auto video models.
 
 This repository contains the implementations of a subset of the services needed to execute the
 simulation as well as config files and infra code necessary to bring the microservices up via
@@ -50,6 +49,8 @@ Let's start by executing a run with default settings.
 1. Run the wizard to create the necessary config files, download the scene (if necessary), and run a
    simulation: `uv run alpasim_wizard deploy=local topology=1gpu driver=vavam wizard.log_dir=$PWD/tutorial`. This will create a
    `tutorial/` directory with all necessary config files and run the simulation.
+
+   If you supply your own NuRec renderer, use version 26.10 or newer.
 1. Alternatively, to run with the catk traffic model enabled, run:
    `uv run alpasim_wizard deploy=local topology=1gpu driver=vavam trafficsim=catk wizard.log_dir=$PWD/tutorial_catk`.
 
@@ -216,22 +217,17 @@ for example `physics=disabled`.
 
 ### Renderer options
 
-The tutorial run above uses the default NuRec-backed renderer. AlpaSim can also use
-[OmniDreams](https://github.com/nv-tlabs/omni-dreams) through
-[FlashDreams](https://github.com/NVIDIA/flashdreams) as a stateful video-model renderer behind the
-same `renderer` endpoint.
+The tutorial run above uses NuRec. Both video-model renderers use
+`runtime.renderer.kind=video_model` and serve RGB frames over the same `renderer` endpoint.
 
-| Renderer path | Main config entry point | Notes |
-|---------------|-------------------------|-------|
-| Default NuRec renderer | `deploy=local` | Best starting point for the basic tutorial and broad public scene coverage. |
-| Wizard-managed OmniDreams renderer | `deploy=managed_flashdreams` | Wizard starts a local FlashDreams renderer container. Requires a locally built FlashDreams image. |
-| External OmniDreams renderer | `deploy=external_video_model` | AlpaSim connects to an OmniDreams gRPC server running elsewhere. Useful when renderer GPUs live on another machine. |
+| Renderer | Local Wizard config | Setup |
+| --- | --- | --- |
+| NuRec | `deploy=local` | Start with the basic tutorial. |
+| OmniDreams | `deploy=managed_flashdreams` or `deploy=external_video_model` | Use the [FlashDreams recipes](renderers/omnidreams.md). |
+| Cosmos3 Sim-Auto | `deploy=local renderer=cosmos3_sim_auto` | Build the [renderer image](renderers/cosmos3_sim_auto.md) and set the checkpoint path. |
 
-The active renderer is selected through the deploy config and materializes in
-`runtime.renderer.kind`; OmniDreams runs use `runtime.renderer.kind=video_model`. The driver remains
-a separate service, but the current public OmniDreams recipe is single-view, so use one of the
-known-compatible driver presets and timing presets documented in
-[VIDEO_MODEL.md](VIDEO_MODEL.md) instead of adding camera overrides by hand.
+The [Video Model Renderer guide](VIDEO_MODEL.md) covers compatible drivers, scene data, and timing.
+Use `renderer=cosmos3_sim_auto_external` for split-GPU cluster runs.
 
 # Level 2
 
@@ -394,10 +390,9 @@ the predictions of a policy, you can set
 
 ## Scenes
 
-Scenes in AlpaSim are USDZ artifacts built from real-world driving logs. The default NuRec renderer
-and the OmniDreams video-model renderer both use these artifacts; OmniDreams additionally conditions
-on ClipGT data packaged in the USDZ, including recorded first-frame JPEGs, camera calibration, and
-HD map data.
+Scenes in AlpaSim are USDZ artifacts built from real-world driving logs. OmniDreams and
+Cosmos3 Sim-Auto condition on ClipGT data packaged in the USDZ, including recorded first-frame
+JPEGs, camera calibration, and HD map data.
 
 Public artifacts are stored on
 [Hugging Face](https://huggingface.co/datasets/nvidia/PhysicalAI-Autonomous-Vehicles-NuRec/tree/26.01/sample_set/26.01_release)

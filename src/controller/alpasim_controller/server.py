@@ -88,7 +88,10 @@ def serve(
     log_dir: str,
     controller_config: ControllerConfig,
 ):
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=1))
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=1),
+        options=(("grpc.so_reuseport", 0),),
+    )
     controller_pb2_grpc.add_VDCServiceServicer_to_server(
         VDCSimService(log_dir, controller_config=controller_config), server
     )

@@ -1,0 +1,31 @@
+# @package _global_
+defaults:
+  - /chunking: cosmos3_sim_auto
+  - cosmos3_sim_auto_common
+  - _self_
+
+defines:
+  cosmos3_sim_auto_image: cosmos3-sim-auto:local
+  cosmos3_sim_auto_checkpoint: ???
+  cosmos3_sim_auto_resolution: 480p
+
+services:
+  renderer:
+    image: ${defines.cosmos3_sim_auto_image}
+    external_image: true
+    pull_policy: never
+    volumes:
+      - "${defines.cosmos3_sim_auto_checkpoint}:/mnt/checkpoint:ro"
+      - "${wizard.log_dir}:/mnt/output"
+      - "${defines.hf_cache}:/root/.cache/huggingface"
+    environments:
+      - HF_TOKEN
+      - HF_HOME=/root/.cache/huggingface
+      - TORCH_EXTENSIONS_DIR=/mnt/output/cosmos3/torch-extensions
+    command:
+      - "/opt/cosmos/bin/python -m cosmos3_sim_auto.launch"
+      - "--ports {port}"
+      - "--checkpoint /mnt/checkpoint"
+      - "--output-dir /mnt/output/cosmos3"
+      - "--cadence ${defines.cosmos3_sim_auto_cadence}"
+      - "--resolution ${defines.cosmos3_sim_auto_resolution}"

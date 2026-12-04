@@ -1,0 +1,49 @@
+# @package _global_
+# Track-based IDM trafficsim service (CPU only).
+# Usage: trafficsim=track_idm
+#
+# Every non-ego object keeps its logged path; vehicles and riders brake under the
+# intelligent driver model when their plan would run into another object and
+# re-converge onto the log afterwards. Needs no scene data, map or model weights,
+# so the service runs as one CPU container regardless of the topology's GPU slots,
+# and that container serves every rollout of the largest shipped topology.
+#
+# Static settings are written to trafficsim-config.yaml; the allocated port is a
+# CLI override. The model's typed defaults (alpasim_trafficsim.track_idm.config)
+# apply to everything not set here.
+
+defaults:
+  - _self_
+
+runtime:
+  endpoints:
+    trafficsim:
+      skip: false
+      n_concurrent_rollouts: 64
+
+services:
+  trafficsim:
+    image: ${services.runtime.image}
+    gpus: null
+    volumes:
+      - "${wizard.log_dir}:/mnt/log_dir"
+      - "${repo-relative:'src'}:/repo/src"
+    command:
+      - "uv run catk_trafficsim_server"
+      - "--config-path=/mnt/log_dir"
+      - "--config-name=trafficsim-config.yaml"
+      - "server.port={port}"
+
+trafficsim:
+  hydra:
+    job:
+      chdir: false
+  server: # parameters set by the wizard
+    host: 0.0.0.0
+    port: 6200
+    max_workers: 64
+    log_file: null
+  model: track_idm
+  track_idm:
+    # One request advances the model by one step: the runtime's control timestep.
+    time_step_us: ${runtime.simulation_config.control_timestep_us}

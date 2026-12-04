@@ -14,6 +14,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Callable, Iterable, Sequence, cast
 
 GROUP_PATTERNS = (
@@ -279,37 +280,47 @@ def render_metrics(
 
 
 class MetricsHandler(http.server.BaseHTTPRequestHandler):
+    cache_lock = Lock()
     cache_until = 0.0
     cache_body = b""
 
     def do_GET(self) -> None:
+        if self.path == "/healthz":
+            body = str(os.getpid()).encode("ascii")
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path not in ("/metrics", "/"):
             self.send_error(404)
             return
-        now = time.monotonic()
-        server = cast(MetricsServer, self.server)
-        if now >= MetricsHandler.cache_until:
-            started = time.monotonic()
-            pids = discover_pids(server.job_id, server.procfs, server.cgroupfs)
-            process_samples = collect_processes(server.procfs, pids)
-            duration = time.monotonic() - started
-            MetricsHandler.cache_body = render_metrics(
-                process_samples,
-                duration,
-                server.gpu_indices,
-            )
-            MetricsHandler.cache_until = now + server.cache_seconds
+        with MetricsHandler.cache_lock:
+            now = time.monotonic()
+            server = cast(MetricsServer, self.server)
+            if now >= MetricsHandler.cache_until:
+                started = time.monotonic()
+                pids = discover_pids(server.job_id, server.procfs, server.cgroupfs)
+                process_samples = collect_processes(server.procfs, pids)
+                duration = time.monotonic() - started
+                MetricsHandler.cache_body = render_metrics(
+                    process_samples,
+                    duration,
+                    server.gpu_indices,
+                )
+                MetricsHandler.cache_until = now + server.cache_seconds
+            body = MetricsHandler.cache_body
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4")
-        self.send_header("Content-Length", str(len(MetricsHandler.cache_body)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(MetricsHandler.cache_body)
+        self.wfile.write(body)
 
     def log_message(self, fmt: str, *args: object) -> None:
         return
 
 
-class MetricsServer(http.server.HTTPServer):
+class MetricsServer(http.server.ThreadingHTTPServer):
     job_id: str
     procfs: Path
     cgroupfs: Path
@@ -327,7 +338,14 @@ def main() -> None:
     parser.add_argument("--gpu-index", action="append", default=[], type=int)
     args = parser.parse_args()
 
-    server = MetricsServer(("0.0.0.0", args.port), MetricsHandler)
+    try:
+        server = MetricsServer(("0.0.0.0", args.port), MetricsHandler)
+    except OSError as exc:
+        raise OSError(
+            exc.errno,
+            f"Host process exporter could not bind TCP port {args.port} "
+            f"(Slurm job {args.job_id}, pid {os.getpid()}): {exc.strerror}",
+        ) from exc
     server.job_id = args.job_id
     server.procfs = args.procfs
     server.cgroupfs = args.cgroupfs

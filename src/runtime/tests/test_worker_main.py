@@ -199,6 +199,7 @@ async def test_run_worker_loop_uses_parent_version_ids(
         version_ids=parent_version_ids,
         rollouts_dir="/tmp",
         eval_config=MagicMock(),
+        eval_executor=MagicMock(),
         parent_pid=None,
     )
 
@@ -251,6 +252,7 @@ async def test_run_worker_loop_reports_materialization_failure_without_teardown(
         version_ids=MagicMock(),
         rollouts_dir="/tmp",
         eval_config=MagicMock(),
+        eval_executor=MagicMock(),
         parent_pid=None,
     )
 
@@ -311,6 +313,7 @@ async def test_run_worker_loop_clears_active_metric_when_rollout_raises(
             version_ids=MagicMock(),
             rollouts_dir="/tmp",
             eval_config=MagicMock(),
+            eval_executor=MagicMock(),
             parent_pid=None,
         )
 
@@ -462,7 +465,7 @@ async def test_worker_logging_respects_configured_level(
         "typed_parse_config",
         lambda *_: SimpleNamespace(extra_cameras=[]),
     )
-    monkeypatch.setattr(worker, "build_data_source_loader", lambda _: None)
+    monkeypatch.setattr(worker, "build_data_source_loader", lambda *_, **__: None)
     names = ["alpasim_runtime", "alpasim_utils", "alpasim_grpc"]
 
     async def emit_logs(**kwargs) -> None:
@@ -471,8 +474,8 @@ async def test_worker_logging_respects_configured_level(
             logging.getLogger(name).warning("worker-test-warning %s", name)
 
     monkeypatch.setattr(worker, "run_worker_loop", emit_logs)
+    monkeypatch.setattr(worker, "SharedEvalClient", MagicMock())
     args = SimpleNamespace(
-        shared_rpc_tracking=None,
         user_config_path="unused.yaml",
         log_dir=str(tmp_path),
         worker_id=0,
@@ -483,10 +486,13 @@ async def test_worker_logging_respects_configured_level(
         job_queue=SimpleNamespace(qsize=lambda: 0),
         result_queue=None,
         eval_config=None,
+        eval_channel=None,
         version_ids=None,
         parent_pid=None,
         ego_mask_overrides=None,
+        artifact_paths=None,
         nav_routes=None,
+        ready_event=None,
     )
     loggers = [logging.getLogger(name) for name in names]
     saved = [(log.level, list(log.handlers), log.propagate) for log in loggers]

@@ -334,7 +334,7 @@ async def test_aggregated_render_response_mapping(monkeypatch, response_count):
         )
         for name in ["cam_a", "cam_b"]
     ]
-    triggers = list(zip(cameras, _triggers().values()))
+    triggers = list(zip(cameras, _triggers().values(), strict=True))
 
     def construct_request(ego, traffic, camera, trigger, clip, image_format, ego_mask):
         request = RGBRenderRequest(

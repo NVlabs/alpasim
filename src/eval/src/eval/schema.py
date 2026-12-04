@@ -200,9 +200,53 @@ class SceneScoreConfig:
 
 
 @dataclass
+class OnlineMapConfig:
+    # Directory of exact-artifact online-map sidecars. Unset (default): every scene uses
+    # its static USDZ map. Set: offroad scoring and the video map overlays pick the map
+    # source per scene in this order:
+    #   1. The scene's sidecar, if the directory has one. The sidecar takes precedence
+    #      over the static map, even when the static map is usable.
+    #   2. Otherwise the scene's static map. A scene with neither a sidecar nor a usable
+    #      static map fails evaluation.
+    # An ambiguous, mismatched or malformed sidecar always fails evaluation.
+    directory: str | None = None
+    # Each ego pose uses the snapshot recorded nearest the ego rig in XY, within this
+    # distance and elevation difference; poses with none are unknown.
+    max_distance_m: float = 5.0
+    max_elevation_delta_m: float = 3.0
+    # The previous snapshot stays selected while it is at most this much farther than
+    # the nearest candidate.
+    hysteresis_m: float = 0.25
+    # Observations further apart belong to separate visits; when several visits match,
+    # only the visit that continues the previous selection is used, else the pose is
+    # ambiguous. Nominal 10 Hz observations (64 sampled artifacts).
+    revisit_gap_us: int = 2_000_000
+
+
+@dataclass
+class CandidateTrajectoryConfig:
+    # Score every sampled trajectory of every policy decision (DriveResponse.debug_info.
+    # sampled_trajectories) after the rollout and return the dense
+    # candidate/<channel>/k=<k>/h=<h> series (CandidateTrajectoryScorer) in the rollout
+    # return only: they stay out of metrics.parquet and the aggregated metrics. Offline
+    # ASL evaluation has no rollout return and skips this scoring.
+    enabled: bool = False
+    # Label-only cushion: a planned footprint closer than this to the road edge counts as
+    # off-road (ramping in over offroad_cushion_ramp_s). The executed-drive off-road metric
+    # keeps the touch test. 0 disables it.
+    offroad_cushion_m: float = 0.0
+    # Seconds ahead over which the off-road label cushion grows from 0 to offroad_cushion_m.
+    offroad_cushion_ramp_s: float = 1.0
+
+
+@dataclass
 class EvalConfig:
     # Whether evaluation is enabled. Set to false to skip eval during simulation.
     enabled: bool = True
+    online_map: OnlineMapConfig = field(default_factory=OnlineMapConfig)
+    candidate_trajectories: CandidateTrajectoryConfig = field(
+        default_factory=CandidateTrajectoryConfig
+    )
     # Whether to aggregate evaluation results when one or more rollouts failed.
     allow_aggregation_with_failed_rollouts: bool = False
     # Whether to parse DriveResponse.debug_info.unstructured_debug_info.

@@ -23,6 +23,7 @@ from eval.data import (
 )
 from eval.schema import EvalConfig
 from eval.scorers import create_scorer_group
+from eval.scorers.candidate_trajectory import CandidateTrajectoryScorer
 
 logger = logging.getLogger("alpasim_eval")
 
@@ -43,6 +44,10 @@ class ScenarioEvalResult:
 
     # Raw polars dataframe with all metric data (for further processing)
     metrics_df: pl.DataFrame | None = None
+
+    # Per-plan series of the policy's sampled trajectories (CandidateTrajectoryScorer).
+    # Only the rollout return carries them: they are not in aggregated_metrics or metrics_df.
+    candidate_metrics: list[MetricReturn] = dataclasses.field(default_factory=list)
 
 
 class ScenarioEvaluator:
@@ -75,13 +80,19 @@ class ScenarioEvaluator:
         """
         self.cfg = cfg
         self._scorer_group = create_scorer_group(cfg)
+        self._candidate_scorer = CandidateTrajectoryScorer(cfg)
 
-    def evaluate(self, scenario_input: ScenarioEvalInput) -> ScenarioEvalResult:
+    def evaluate(
+        self, scenario_input: ScenarioEvalInput, score_candidates: bool = False
+    ) -> ScenarioEvalResult:
         """
         Evaluate a completed scenario from ScenarioEvalInput data.
 
         Args:
             scenario_input: Input data containing trajectories, metadata, etc.
+            score_candidates: Fill ``candidate_metrics`` (when
+                ``eval.candidate_trajectories.enabled``). Only the runtime asks for them,
+                because only the rollout return carries them.
 
         Returns:
             ScenarioEvalResult with per-timestep metrics and aggregated metrics.
@@ -156,4 +167,9 @@ class ScenarioEvaluator:
             timestep_metrics=timestep_metrics,
             aggregated_metrics=aggregated_metrics,
             metrics_df=metrics_df,
+            candidate_metrics=(
+                self._candidate_scorer.calculate(simulation_result)
+                if score_candidates
+                else []
+            ),
         )

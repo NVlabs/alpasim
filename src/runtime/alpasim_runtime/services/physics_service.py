@@ -76,7 +76,11 @@ class PhysicsService(ServiceBase[PhysicsServiceStub]):
         await session_info.broadcaster.broadcast(LogEntry(physics_request=request))
 
         response = await profiled_rpc_call(
-            "ground_intersection", "physics", self.stub.ground_intersection, request
+            "ground_intersection",
+            "physics",
+            self.stub.ground_intersection,
+            request,
+            metadata=self._scene_metadata(clip_id),
         )
 
         await session_info.broadcaster.broadcast(LogEntry(physics_return=response))

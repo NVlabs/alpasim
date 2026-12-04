@@ -11,6 +11,7 @@ import hashlib
 import logging
 import os
 import posixpath
+import stat
 import tempfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -249,6 +250,8 @@ class USDZManager:
     ALL_USDZ_DIR_NAME: ClassVar[str] = "all-usdzs"
     SCENESETS_DIR_NAME: ClassVar[str] = "scenesets"
     METADATA_DIR_NAME: ClassVar[str] = "metadata-yaml"
+    # Written last into a sceneset directory: it lists the UUIDs of the complete set.
+    SCENESET_COMPLETE_MARKER: ClassVar[str] = ".complete"
     LOCAL_METADATA_WORKERS: ClassVar[int] = 8
     REMOTE_METADATA_WORKERS: ClassVar[int] = 32
 
@@ -782,7 +785,8 @@ class USDZManager:
             elif repo == ArtifactRepository.LOCAL:
                 local_uuids.append(uuid)
 
-        # Local artifacts - no download needed, but verify files exist
+        # Local artifacts - no download needed. Scenesets link every artifact through
+        # all-usdzs, so a local artifact missing there is linked in place.
         if local_uuids:
             logger.info(
                 f"Using {len(local_uuids)} local artifacts (no download needed)"
@@ -793,6 +797,7 @@ class USDZManager:
                     raise FileNotFoundError(
                         f"Local artifact not found: {path} (uuid={uuid})"
                     )
+                self._link_local_artifact(uuid, path)
 
         # Handle HuggingFace artifacts
         if huggingface_uuids:
@@ -813,6 +818,34 @@ class USDZManager:
                 len(swiftstack_uuids),
             )
             await tqdm.gather(*tasks)
+
+    def _link_local_artifact(self, uuid: str, path: str) -> None:
+        """Make ``all-usdzs/<uuid>.usdz`` resolve to a local artifact.
+
+        The link is relative when the artifact lies inside the scene cache, so it
+        also resolves where the cache is mounted in a container; otherwise it is
+        absolute and ``external_artifact_mounts`` mounts its target. An existing
+        entry must resolve to the same file. Concurrent Wizards may race to create
+        the same link.
+        """
+        cache_path = os.path.join(self.all_usdzs_dir, f"{uuid}.usdz")
+        cache_root = os.path.realpath(self.cache_dir)
+        real_path = os.path.realpath(path)
+        target = (
+            os.path.relpath(real_path, os.path.realpath(self.all_usdzs_dir))
+            if os.path.commonpath([real_path, cache_root]) == cache_root
+            else real_path
+        )
+        if not os.path.lexists(cache_path):
+            try:
+                os.symlink(target, cache_path)
+            except FileExistsError:
+                pass
+        if not os.path.exists(cache_path) or not os.path.samefile(cache_path, path):
+            raise RuntimeError(
+                f"Cached artifact {cache_path} does not resolve to the local artifact "
+                f"{path} (uuid={uuid})"
+            )
 
     def _download_single_huggingface_artifact(
         self, uuid: str, hf_filepath: str, tmpdir: str, revision: str | None = None
@@ -898,30 +931,54 @@ class USDZManager:
         """
         Download artifacts and create symlinked sceneset directory.
         Note: this should not be used for local USDZ directory configurations.
+
+        The directory name is a hash of the UUIDs. A directory that holds the
+        completion marker is reused without checking the artifacts again. The
+        marker is written last, so a partly built directory has no marker and
+        is completed again. The Wizard makes the directories it owns group
+        writable, so that another user's Wizard can complete them; a directory
+        it cannot write (built before markers existed) is checked and reused
+        without a marker.
         """
         if not uuids:
             # Might be encountered if doing a build-only run of the wizard
             logger.warning("No scene ids provided--a sceneset dir is not created.")
             return self.scenesets_dir
 
+        sorted_uuids = sorted(uuids)  # sort to make the cache directory deterministic
+        uuids_str = ", ".join([f"'{uuid}'" for uuid in sorted_uuids])
+        sceneset_md5 = hashlib.md5(uuids_str.encode()).hexdigest()
+        sceneset_dir = os.path.join(self.scenesets_dir, sceneset_md5)
+        marker_path = os.path.join(sceneset_dir, self.SCENESET_COMPLETE_MARKER)
+        marker_content = "".join(f"{uuid}\n" for uuid in sorted_uuids)
+
+        if os.path.exists(marker_path):
+            self._check_sceneset_marker(marker_path, marker_content)
+            logger.info(f"Reusing complete sceneset directory at {sceneset_dir}")
+            return sceneset_dir
+
         asyncio.get_event_loop().run_until_complete(self._download_artifacts(uuids))
 
         # Create sceneset directory with symlinks
-        uuids_str = ", ".join(
-            [f"'{uuid}'" for uuid in sorted(uuids)]
-        )  # sort to make the cache directory deterministic
-        sceneset_md5 = hashlib.md5(uuids_str.encode()).hexdigest()
-        sceneset_dir = os.path.join(self.scenesets_dir, sceneset_md5)
-
         with FileLock(f"{sceneset_dir}.lock", mode=0o666):
             os.makedirs(sceneset_dir, exist_ok=True)
+            # The cache is shared: the group (inherited from the setgid scenesets directory) may
+            # complete this directory and write its marker.
+            sceneset_stat = os.stat(sceneset_dir)
+            sceneset_mode = stat.S_IMODE(sceneset_stat.st_mode)
+            if (
+                sceneset_stat.st_uid == os.getuid()
+                and sceneset_mode & stat.S_IRWXG != stat.S_IRWXG
+            ):
+                os.chmod(sceneset_dir, sceneset_mode | stat.S_IRWXG)
 
             for uuid in uuids:
                 # relative path so it doesn't become invalidated when we mount the entire cache
                 src_path = f"../../{self.ALL_USDZ_DIR_NAME}/{uuid}.usdz"
                 dest_path = os.path.join(sceneset_dir, f"{uuid}.usdz")
 
-                if not os.path.exists(dest_path):
+                # lexists: a link whose artifact is missing still exists as a link.
+                if not os.path.lexists(dest_path):
                     os.symlink(src_path, dest_path)
                 elif os.readlink(dest_path) != src_path:
                     raise RuntimeError(
@@ -929,8 +986,40 @@ class USDZManager:
                         f"but it points to {os.readlink(dest_path)}."
                     )
 
+            if not os.access(sceneset_dir, os.W_OK):
+                # Another user's directory without group write: every link was checked above,
+                # so it is complete, but only its owner or group can mark it.
+                logger.warning(
+                    f"Reusing sceneset directory {sceneset_dir} without a completion marker: "
+                    "it is not writable, so the next Wizard checks its artifacts again"
+                )
+                return sceneset_dir
+
+            with tempfile.NamedTemporaryFile(
+                "w",
+                dir=sceneset_dir,
+                prefix=f"{self.SCENESET_COMPLETE_MARKER}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_file.write(marker_content)
+                temporary_path = temporary_file.name
+            os.chmod(temporary_path, 0o644)
+            os.replace(temporary_path, marker_path)
+
         logger.info(f"Created sceneset directory at {sceneset_dir}")
         return sceneset_dir
+
+    @staticmethod
+    def _check_sceneset_marker(marker_path: str, expected_content: str) -> None:
+        """Raise if a completion marker does not list the expected UUIDs."""
+        with open(marker_path) as marker_file:
+            content = marker_file.read()
+        if content != expected_content:
+            raise RuntimeError(
+                f"Corrupt sceneset cache? Completion marker {marker_path} does not "
+                "list the UUIDs of its sceneset."
+            )
 
 
 def resolve_scene_selection(

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from importlib.resources import files as resource_files
 from typing import Any, Iterator, List, Literal
 
-from .context import WizardContext
+from .context import WizardContext, fixed_runtime_port
 from .schema import ContainerConfig, RunMode, ServiceConfig
 
 logger = logging.getLogger(__name__)
@@ -358,7 +358,15 @@ def build_container_set(
         service_gpus = service_config.gpus or []
         if any(slot < 0 for slot in service_gpus):
             raise ValueError("Service GPU slots must be non-negative")
-        service_gpus = [gpu_pool[slot] for slot in service_gpus]
+        # A host that gives the wizard fewer GPUs than the topology names runs only the
+        # containers of the slots it has.
+        host_gpus = [gpu_pool[slot] for slot in service_gpus if slot < len(gpu_pool)]
+        if service_gpus and not host_gpus:
+            raise ValueError(
+                f"{service_name}: GPU slots {service_gpus} are all outside this "
+                f"host's {len(gpu_pool)} GPU slots"
+            )
+        service_gpus = host_gpus
 
         # Determine number of containers
         # If no GPUs specified, create a single container
@@ -427,11 +435,9 @@ def build_container_set(
             runtime_port = None
             runtime_address = None
             if cfg.wizard.run_mode == RunMode.SERVER:
-                runtime_port = (
-                    cfg.wizard.runtime_server_port
-                    if cfg.wizard.runtime_server_port is not None
-                    else next(context.port_assigner)
-                )
+                runtime_port = fixed_runtime_port(cfg)
+                if runtime_port is None:
+                    runtime_port = next(context.port_assigner)
                 runtime_address = ContainerDefinition._build_address(
                     runtime_port, "runtime-0", use_address_string
                 )

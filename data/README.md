@@ -19,4 +19,7 @@ This directory contains all subdirectories which we will need to mount to the va
 
 **HuggingFace models (e.g. Alpamayo):** Set the `HF_HOME` environment variable to control where models are cached (defaults to `~/.cache/huggingface`). Download a gated model with `uv run hf download nvidia/Alpamayo2-Super` after `uv run hf auth login`; the wizard mounts the HF cache into the driver container.
 
-The `auto-init.sh` script automatically downloads example files necessary in each subdirectory and prompts you to choose which model(s) to download, including VaVAM-B, Alpamayo 1, 1.5, 2 Super, and 2 Edge.
+The `auto-init.sh` script prompts you to choose which models to download,
+including VaVAM-B, Alpamayo 1, 1.5, 2 Super, 2 Edge, and Cosmos3 Sim-Auto.
+The Cosmos3 checkpoint is pinned and downloaded into `renderers/cosmos3_sim_auto/`
+for the renderer's checkpoint mount. See the [renderer setup](../docs/renderers/cosmos3_sim_auto.md).

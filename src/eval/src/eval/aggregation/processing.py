@@ -18,6 +18,7 @@ from rich.console import Console
 from rich.table import Table
 
 from eval.aggregation.failed_rollouts import (
+    FailedRollout,
     FailedRolloutInput,
     failed_rollout_summary_rows,
 )
@@ -30,9 +31,18 @@ from eval.aggregation.modifiers import (
 )
 from eval.aggregation.scene_score import score_rollout
 from eval.data import AggregationType
+from eval.online_map import SelectionReason
 from eval.schema import SceneScoreConfig
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_invalid_is_unknown(df: pl.DataFrame) -> pl.DataFrame:
+    """Read metrics recorded without ``invalid_is_unknown`` as skipping invalid steps."""
+    if "invalid_is_unknown" not in df.columns:
+        return df.with_columns(pl.lit(False).alias("invalid_is_unknown"))
+    return df.with_columns(pl.col("invalid_is_unknown").fill_null(False))
+
 
 DEFAULT_MODIFIERS = [
     RemoveTimestepsBeforeEvent(pl.col("eval_relevant") > 0.0),
@@ -339,16 +349,16 @@ def write_results_summary_json(
             )
         rollout_rows.append(rollout_row)
 
-    rollout_rows.extend(
-        failed_rollout_summary_rows(
-            failed_rollouts,
-            scene_score_enabled=scene_score_enabled,
-        )
+    failure_rows = failed_rollout_summary_rows(
+        failed_rollouts,
+        scene_score_enabled=scene_score_enabled,
     )
+    rollout_rows.extend(failure_rows)
 
     payload = {
         "schema_version": 1,
         "scene_score_enabled": scene_score_enabled,
+        "n_failed_rollouts": len(failure_rows),
         "rollouts": rollout_rows,
         "metrics_results": df_wide_avg_t_clip_rollout.to_dicts(),
     }
@@ -479,8 +489,9 @@ class UnprocessedMetricsDFs:
         rename_run_names: dict[str, str] | None = None,
     ) -> "UnprocessedMetricsDFs":
         """Concatenate a list of unprocessed metrics dataframes."""
-        columns = pdfs[0].unprocessed_df.columns
-        metric_df = pl.concat([pdf.unprocessed_df.select(columns) for pdf in pdfs])
+        frames = [_normalize_invalid_is_unknown(pdf.unprocessed_df) for pdf in pdfs]
+        columns = frames[0].columns
+        metric_df = pl.concat([frame.select(columns) for frame in frames])
         if rename_run_names:
             metric_df = metric_df.with_columns(
                 pl.col("run_name").replace(rename_run_names)
@@ -704,6 +715,7 @@ def aggregate_and_write_metrics_results_txt(
     additional_modifiers: list[MetricAggregationModifiers] | None = None,
     failed_rollouts: list[FailedRolloutInput] | None = None,
     scene_score_config: SceneScoreConfig | None = None,
+    allow_aggregation_with_failed_rollouts: bool = False,
 ) -> ProcessedMetricDFs:
     """
     Evaluate the eval parquet file.
@@ -739,7 +751,16 @@ def aggregate_and_write_metrics_results_txt(
             pl.lit(combined_run_uuids).alias("run_uuid")
         )
 
+    metrics_df = _normalize_invalid_is_unknown(metrics_df)
     df_long, trajectory_uid_df = add_rollout_and_trajectory_uids(metrics_df)
+
+    # An unknown step has no value, so modifiers cannot read an event into it.
+    df_long = df_long.with_columns(
+        pl.when(pl.col("invalid_is_unknown") & ~pl.col("valid"))
+        .then(None)
+        .otherwise(pl.col("values"))
+        .alias("values")
+    )
 
     agg_function_df = df_long.group_by("name").agg(
         pl.col("time_aggregation").first().alias("time_aggregation"),
@@ -772,6 +793,54 @@ def aggregate_and_write_metrics_results_txt(
         agg_function_df,
     )
 
+    # An unknown step that survives warmup / GT-distance filtering leaves its rollout
+    # without a determinate outcome. Exclude such rollouts whole, whatever they observed,
+    # so aggregates do not depend on which outcomes were observable, and report them as
+    # failed rollouts. The frame tables keep them for diagnostics and video rendering.
+    selection_reasons = df_long.filter(
+        pl.col("name") == "online_map_selection_reason"
+    ).select("trajectory_uid", "timestamps_us", pl.col("values").alias("reason"))
+    unknown_steps = (
+        df_long.filter(pl.col("invalid_is_unknown") & ~pl.col("valid"))
+        .join(
+            df_wide_modified.select("trajectory_uid", "timestamps_us"),
+            on=["trajectory_uid", "timestamps_us"],
+            how="semi",
+        )
+        .join(selection_reasons, on=["trajectory_uid", "timestamps_us"], how="left")
+        .join(trajectory_uid_df, on="trajectory_uid", validate="m:1")
+    )
+    unknown_rollouts = []
+    if unknown_steps.height:
+        for steps in unknown_steps.partition_by("trajectory_uid"):
+            identity = steps.row(0, named=True)
+            error = (
+                f"Unknown {', '.join(sorted(set(steps['name'])))}; "
+                f"unobserved timesteps: {steps['timestamps_us'].n_unique()}"
+            )
+            reasons = {
+                SelectionReason(int(v)).name for v in steps["reason"].drop_nulls()
+            }
+            if reasons:
+                error += f"; online-map selection: {', '.join(sorted(reasons))}"
+            unknown_rollouts.append(
+                FailedRollout(
+                    run_name=identity["run_name"],
+                    run_uuid=identity["run_uuid"],
+                    scene_key=identity["scene_key"],
+                    rollout_id=identity["rollout_id"],
+                    error=error,
+                )
+            )
+        df_wide_modified = df_wide_modified.join(
+            unknown_steps.select("trajectory_uid").unique(),
+            on="trajectory_uid",
+            how="anti",
+        )
+        msg = f"Excluded {len(unknown_rollouts)} rollouts with unknown metric outcomes"
+        logger.warning(msg)
+        processing_warnings.append(msg)
+
     full_rollout_agg_function_df = agg_function_df.filter(
         pl.col("name").is_in(FULL_ROLLOUT_METRICS)
     )
@@ -787,6 +856,7 @@ def aggregate_and_write_metrics_results_txt(
             for row in modified_agg_function_df.iter_rows(named=True)
         ]
     )
+
     if len(full_rollout_agg_function_df) > 0:
         full_rollout_avg_t = df_wide.group_by(["trajectory_uid"]).agg(
             *[
@@ -854,10 +924,18 @@ def aggregate_and_write_metrics_results_txt(
             df_wide_avg_t,
             df_wide_avg_t_clip_rollout,
             output_path,
-            failed_rollouts=failed_rollouts,
+            failed_rollouts=[*(failed_rollouts or []), *unknown_rollouts],
             scene_score_config=scene_score_config,
         )
-        plot_metrics_results(df_wide_avg_t_clip, trajectory_uid_df, output_path)
+        if not df_wide_avg_t_clip.is_empty():
+            plot_metrics_results(df_wide_avg_t_clip, trajectory_uid_df, output_path)
+
+    if unknown_rollouts and not allow_aggregation_with_failed_rollouts:
+        raise ValueError(
+            f"{len(unknown_rollouts)} rollouts have unknown metric outcomes; "
+            "set eval.allow_aggregation_with_failed_rollouts=true to aggregate the remaining rollouts. "
+            "Failure details are retained in results-summary.json when output_path is set."
+        )
 
     return ProcessedMetricDFs(
         unprocessed_df=metrics_df,

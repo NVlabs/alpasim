@@ -27,6 +27,7 @@ from alpasim_grpc.v0.video_model_pb2 import (
 )
 from alpasim_runtime.camera_catalog import CameraCatalog, CameraDefinition
 from alpasim_runtime.config import SimulationConfig, VideoModelConfig
+from alpasim_runtime.errors import InvalidSceneError
 from alpasim_runtime.services.service_base import ServiceBase, SessionInfo
 from alpasim_runtime.services.session_configs import RendererSessionConfig
 from alpasim_runtime.telemetry.rpc_wrapper import profiled_rpc_call
@@ -36,6 +37,7 @@ from alpasim_runtime.video_model.utils import (
     build_camera_specs_and_initial_frames,
     extract_hdmap_for_video_model,
 )
+from alpasim_utils.camera import scale_ftheta_intrinsics
 from alpasim_utils.types import ImageWithMetadata
 from omegaconf import OmegaConf
 
@@ -432,14 +434,25 @@ class VideoModelService(ServiceBase[video_model_pb2_grpc.WorldModelServiceStub])
 
         self._register_clip_cameras(clip_id, usdz_path)
 
-        camera_specs, rig_to_camera, initial_frames = (
-            build_camera_specs_and_initial_frames(
-                runtime_cameras=cfg.runtime_cameras,
-                camera_catalog=self._camera_catalog,
-                clip_id=clip_id,
-                usdz_path=usdz_path,
+        rig = cfg.data_source.rig
+        try:
+            camera_specs, rig_to_camera, initial_frames = (
+                build_camera_specs_and_initial_frames(
+                    runtime_cameras=cfg.runtime_cameras,
+                    camera_catalog=self._camera_catalog,
+                    clip_id=clip_id,
+                    usdz_path=usdz_path,
+                    recorded_timestamps_us={
+                        camera.logical_name: rig.camera_frame_timestamps_us[
+                            camera.unique_id
+                        ]
+                        for camera in rig.camera_ids
+                    },
+                    frame_interval_us=self.frame_interval_us,
+                )
             )
-        )
+        except FileNotFoundError as error:
+            raise InvalidSceneError(clip_id, str(error)) from error
         hdmap_bytes = extract_hdmap_for_video_model(usdz_path)
         await self.start_session(
             hdmap_bytes=hdmap_bytes,
@@ -504,6 +517,13 @@ class VideoModelService(ServiceBase[video_model_pb2_grpc.WorldModelServiceStub])
         intrinsics.CopyFrom(base.intrinsics)
 
         if override.resolution_hw is not None:
+            intrinsics.ftheta_param.CopyFrom(
+                scale_ftheta_intrinsics(
+                    base.intrinsics.ftheta_param,
+                    base.native_resolution_hw,
+                    override.resolution_hw,
+                )
+            )
             intrinsics.resolution_h = override.resolution_hw[0]
             intrinsics.resolution_w = override.resolution_hw[1]
 

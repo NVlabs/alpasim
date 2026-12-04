@@ -20,9 +20,8 @@ Suitable use cases include:
 
 ### **Sensor Fidelity**
 
-- Pluggable renderer service with default [NuRec](https://docs.nvidia.com/nurec/) support and
-  [OmniDreams](https://github.com/nv-tlabs/omni-dreams) video-model rendering through
-  [FlashDreams](https://github.com/NVIDIA/flashdreams)
+- Pluggable renderer service with [NuRec](https://docs.nvidia.com/nurec/) by default and
+  [OmniDreams or Cosmos3 Sim-Auto](docs/VIDEO_MODEL.md) for video-model rendering
 - High-fidelity camera feeds with configurable field-of-view, resolution, and frame rates
 - Stateful video-model rendering for stronger dynamic-object and non-rigid visual fidelity
 - Realistic sensor noise and environmental conditions
@@ -75,8 +74,8 @@ appreciated.
 ## Getting Started
 
 To run simulations locally (Docker Compose, single machine), see the [Tutorial](docs/TUTORIAL.md).
-The default tutorial path uses NuRec; for OmniDreams as the renderer backend, see the
-[Video Model Renderer guide](docs/VIDEO_MODEL.md).
+The tutorial uses NuRec. The [Video Model Renderer guide](docs/VIDEO_MODEL.md) covers
+OmniDreams and Cosmos3 Sim-Auto.
 For cluster or SLURM deployment, see `src/tools/run-on-slurm`.
 
 ## Documentation & Resources
@@ -84,8 +83,8 @@ For cluster or SLURM deployment, see `src/tools/run-on-slurm`.
 - **[Onboarding Guide](docs/ONBOARDING.md)**: Initial setup and access instructions
 - **[Tutorial](docs/TUTORIAL.md)**: Step-by-step usage guide
 - **[Manual Driver](docs/MANUAL_DRIVER.md)**: Interactive keyboard control of the ego vehicle
-- **[Video Model Renderer](docs/VIDEO_MODEL.md)**: Running OmniDreams through FlashDreams as the
-  AlpaSim renderer backend
+- **[Video Model Renderer](docs/VIDEO_MODEL.md)**: Setup, scene data, and timing for OmniDreams
+  and Cosmos3 Sim-Auto
 - **[Operations Guide](docs/OPERATIONS.md)**: Performance tuning, configuration, and troubleshooting
 - **[Telemetry Guide](docs/TELEMETRY.md)**: Prometheus metrics, persistence, and central discovery
 - **[Data Pipeline](docs/DATA_PIPELINE.md)**: ASL log format and reading logs

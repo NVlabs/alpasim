@@ -133,6 +133,53 @@ def test_evaluate_includes_recorded_metric(
     )
 
 
+def test_candidate_series_reach_only_the_rollout_return(
+    minimal_eval_input: ScenarioEvalInput,
+    default_eval_config: EvalConfig,
+) -> None:
+    """The candidate scorer's series go to ``candidate_metrics`` only: they stay out of the
+    aggregated metrics and ``metrics.parquet``."""
+    candidate = MetricReturn(
+        name="candidate/collision/k=0/h=0",
+        timestamps_us=[100_000],
+        values=[1.0],
+        valid=[True],
+        time_aggregation=AggregationType.MEAN,
+    )
+    evaluator = SimpleScenarioEvaluator(default_eval_config)
+    evaluator._evaluator._candidate_scorer = type(
+        "_StubCandidateScorer", (), {"calculate": lambda self, _result: [candidate]}
+    )()
+
+    result = evaluator.evaluate(minimal_eval_input, score_candidates=True)
+
+    assert result.candidate_metrics == [candidate]
+    assert all(not name.startswith("candidate/") for name in result.aggregated_metrics)
+    assert all(m.name != candidate.name for m in result.timestep_metrics)
+    assert result.metrics_df is not None
+    assert (
+        result.metrics_df.filter(result.metrics_df["name"] == candidate.name).height
+        == 0
+    )
+
+
+def test_offline_evaluation_skips_candidate_scoring(
+    minimal_eval_input: ScenarioEvalInput,
+    default_eval_config: EvalConfig,
+) -> None:
+    """Without ``score_candidates`` (offline ASL eval), the candidate scorer never runs."""
+
+    def fail(_self, _result):  # noqa: ANN001, ANN202
+        raise AssertionError("candidate scorer ran")
+
+    evaluator = SimpleScenarioEvaluator(default_eval_config)
+    evaluator._evaluator._candidate_scorer = type(
+        "_FailingCandidateScorer", (), {"calculate": fail}
+    )()
+
+    assert evaluator.evaluate(minimal_eval_input).candidate_metrics == []
+
+
 def test_evaluate_rejects_recorded_metric_name_collision(
     minimal_eval_input: ScenarioEvalInput,
     default_eval_config: EvalConfig,

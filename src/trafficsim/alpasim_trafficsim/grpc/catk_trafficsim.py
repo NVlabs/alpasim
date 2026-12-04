@@ -10,38 +10,21 @@ from alpasim_trafficsim.grpc.config import (
     TrafficServerConfig,
     resolve_traffic_server_config,
 )
-from alpasim_trafficsim.grpc.servicer import TrafficServiceServicer
+from alpasim_trafficsim.grpc.factory import build_servicer
 from loguru import logger
 from omegaconf import DictConfig
 
 import grpc
 
 
-def _validate_usdz_folder(cfg: TrafficServerConfig) -> Path:
-    usdz_folder = Path(cfg.catk.loader.usdz_folder)
-    if not usdz_folder.is_dir():
-        raise FileNotFoundError(
-            f"catk.loader.usdz_folder does not exist or is not a directory: {usdz_folder}"
-        )
-    if not any(usdz_folder.rglob("*.usdz")):
-        raise FileNotFoundError(
-            f"catk.loader.usdz_folder contains no .usdz files recursively: {usdz_folder}"
-        )
-    return usdz_folder
-
-
 def serve(cfg: TrafficServerConfig) -> grpc.Server:
-    usdz_folder = _validate_usdz_folder(cfg)
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=cfg.server.max_workers))
-    servicer = TrafficServiceServicer(
-        server,
-        usdz_folder=usdz_folder,
-        catk_config=cfg.catk,
-    )
+    servicer = build_servicer(server, cfg)
     traffic_pb2_grpc.add_TrafficServiceServicer_to_server(servicer, server)
     server.add_insecure_port(f"{cfg.server.host}:{cfg.server.port}")
     logger.info(
-        "Starting CATK traffic gRPC server on {}:{}",
+        "Starting {} traffic gRPC server on {}:{}",
+        cfg.model,
         cfg.server.host,
         cfg.server.port,
     )

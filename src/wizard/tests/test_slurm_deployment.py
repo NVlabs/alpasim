@@ -116,13 +116,35 @@ def test_slurm_gpu_allocation_prefers_step(
     assert discover_gpu_allocation(RunMethod.SLURM) == (4, 6)
 
 
-def test_slurm_gpu_allocation_falls_back_to_job(
+def test_enroot_gpu_allocation_uses_job_pool(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("SLURM_STEP_GPUS", raising=False)
     monkeypatch.setenv("SLURM_JOB_GPUS", "2,5")
+    monkeypatch.setenv("SLURM_GPUS_ON_NODE", "2")
 
     assert discover_gpu_allocation(RunMethod.SLURM_ENROOT) == (2, 5)
+
+
+def test_enroot_gpu_allocation_uses_the_step_of_an_salloc_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SLURM_JOB_GPUS", raising=False)
+    monkeypatch.setenv("SLURM_STEP_GPUS", "3")
+    monkeypatch.setenv("SLURM_GPUS_ON_NODE", "1")
+
+    assert discover_gpu_allocation(RunMethod.SLURM_ENROOT) == (3,)
+
+
+def test_enroot_gpu_allocation_rejects_a_partial_job_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SLURM_JOB_GPUS", "0,1,2,3")
+    monkeypatch.setenv("SLURM_STEP_GPUS", "2,3")
+    monkeypatch.setenv("SLURM_GPUS_ON_NODE", "2")
+
+    with pytest.raises(RuntimeError, match="requires the full job GPU allocation"):
+        discover_gpu_allocation(RunMethod.SLURM_ENROOT)
 
 
 def test_slurm_gpu_allocation_is_required(

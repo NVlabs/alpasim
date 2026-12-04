@@ -6,7 +6,7 @@ import math
 import numpy as np
 import pytest
 from alpasim_grpc.v0.common_pb2 import AABB, Pose, Quat, Vec3
-from alpasim_physics.backend import PhysicsBackend
+from alpasim_physics.backend import GroundIntersectionStatus, PhysicsBackend
 from alpasim_physics.utils import aabb_to_ndarray, pose_grpc_to_ndarray
 from alpasim_utils.ply_io import save_mesh_vf
 
@@ -118,6 +118,38 @@ def test_update_pose_trans_and_rot_updates_on_planar_mesh(
     assert updated_pose.flatten().tolist() == pytest.approx(
         EXPECTED_CONVERGED_POSE.flatten().tolist()
     )
+
+
+@pytest.mark.parametrize(
+    "slope_degrees, num_points, y_bounds, expected_status",
+    [
+        (20.0, 16, (-2.0, 2.0), GroundIntersectionStatus.HIGH_ROTATION),
+        (-20.0, 16, (-2.0, 2.0), GroundIntersectionStatus.HIGH_ROTATION),
+        (0.0, 4, (-2.0, 2.0), GroundIntersectionStatus.INSUFFICIENT_POINTS_FITPLANE),
+        (
+            0.0,
+            36,
+            (-0.25, -0.15),
+            GroundIntersectionStatus.INSUFFICIENT_POINTS_FITPLANE,
+        ),
+    ],
+    ids=["negative_tilt", "positive_tilt", "four_hits", "six_collinear_hits"],
+)
+def test_update_pose_rejects_unreliable_ground(
+    default_aabb, slope_degrees, num_points, y_bounds, expected_status
+):
+    x, y = np.meshgrid([-5.0, 5.0], y_bounds)
+    z = math.tan(math.radians(slope_degrees)) * x
+    vertices = np.column_stack((x.ravel(), y.ravel(), z.ravel()))
+    physics = PhysicsBackend(save_mesh_vf(vertices, np.array([[0, 1, 2], [1, 3, 2]])))
+    physics.num_random_points = num_points
+    predicted_pose = np.eye(4)
+    predicted_pose[2, 3] = default_aabb[2] / 2.0 + 0.2
+
+    updated_pose, status = physics.update_pose(predicted_pose, default_aabb, 0)
+
+    assert status == expected_status
+    np.testing.assert_array_equal(updated_pose, predicted_pose)
 
 
 def test_with_map():

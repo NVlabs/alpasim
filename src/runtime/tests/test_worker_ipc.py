@@ -245,6 +245,7 @@ class TestWorkerArgs:
             eval_config=MagicMock(),
             telemetry_port=9200,
             log_level=logging.INFO,
+            eval_channel=MagicMock(),
             version_ids=version_ids,
         )
         assert args.version_ids is version_ids

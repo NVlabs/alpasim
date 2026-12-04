@@ -4,20 +4,18 @@
 from eval.data import AggregationType, MetricReturn, SimulationResult
 from eval.scorers.base import Scorer
 
-_NO_ACTORS_SENTINEL = float("inf")
+_NO_ELIGIBLE_ACTORS_SENTINEL = float("inf")
 
 
 class MinDistanceToObstacleScorer(Scorer):
-    """Computes minimum Euclidean distance from ego to any other actor at each timestep.
+    """Computes minimum horizontal clearance to actors at ego height.
 
     Metric name: ``min_distance_to_obstacle_m``
 
-    The per-timestep value is 0.0 when ego intersects or touches any actor
-    (i.e. a collision is occurring) and positive otherwise.  Timesteps with no
-    other actors present are marked invalid and excluded from aggregation.
-
-    Aggregated with MIN over the episode, giving the closest the ego came to
-    any obstacle.
+    An actor is eligible when its box overlaps or touches the ego box in
+    height. The metric takes the minimum footprint distance over eligible
+    actors and aggregates with MIN over valid timesteps. Timesteps without an
+    eligible actor are invalid.
     """
 
     def calculate(self, simulation_result: SimulationResult) -> list[MetricReturn]:
@@ -28,24 +26,20 @@ class MinDistanceToObstacleScorer(Scorer):
             timestep_polygons = simulation_result.actor_polygons.get_polygons_at_time(
                 ts
             )
-            ego_polygon = timestep_polygons.get_polygon_for_agent("EGO")
             ego_idx = timestep_polygons.get_idx_for_agent("EGO")
-
-            non_ego_indices = [
-                i for i in range(len(timestep_polygons.bbox_polygons)) if i != ego_idx
-            ]
-
-            if not non_ego_indices:
-                distances.append(_NO_ACTORS_SENTINEL)
-                valids.append(False)
-                continue
-
+            ego_box = timestep_polygons.boxes[ego_idx]
             min_dist = min(
-                ego_polygon.distance(timestep_polygons.bbox_polygons[i])
-                for i in non_ego_indices
+                (
+                    ego_box.footprint.distance(box.footprint)
+                    for i, box in enumerate(timestep_polygons.boxes)
+                    if i != ego_idx and ego_box.overlaps_height(box)
+                ),
+                default=None,
             )
-            distances.append(min_dist)
-            valids.append(True)
+            distances.append(
+                _NO_ELIGIBLE_ACTORS_SENTINEL if min_dist is None else min_dist
+            )
+            valids.append(min_dist is not None)
 
         return [
             MetricReturn(

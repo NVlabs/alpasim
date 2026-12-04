@@ -92,6 +92,7 @@ class EvalDataAccumulator:
     )
 
     # Driver request/response pairing
+    _estimated_ego_poses: dict[int, Pose] = field(default_factory=dict, init=False)
     _pending_request: tuple[int, int] | None = field(default=None, init=False)
     _driver_responses: list[tuple[int, int, DriveResponse]] = field(
         default_factory=list, init=False
@@ -127,6 +128,7 @@ class EvalDataAccumulator:
         - actor_poses: Accumulate poses to build trajectories
         - driver_camera_image: Add to cameras
         - route_request: Add to routes
+        - driver_ego_trajectory: Record the estimated ego rig poses sent to the driver
         - driver_request: Store timestamps for pairing with driver_return
         - driver_return: Pair with pending request and accumulate
         - available_cameras_return: Add camera calibrations
@@ -154,6 +156,11 @@ class EvalDataAccumulator:
                     status=nav.DebugInfo.Status.Name(nav.debug_info.status),
                     route_offset_m=float(nav.debug_info.route_offset_m),
                 )
+            )
+        elif msg_type == "driver_ego_trajectory":
+            self._estimated_ego_poses.update(
+                (pose.timestamp_us, pose_from_grpc(pose.pose))
+                for pose in message.driver_ego_trajectory.trajectory.poses
             )
         elif msg_type == "driver_request":
             self._pending_request = (
@@ -407,7 +414,10 @@ class EvalDataAccumulator:
             ego_renderable: The ego RenderableTrajectory (can be placeholder).
 
         Returns:
-            DriverResponses with all accumulated responses.
+            DriverResponses with nonempty plans aligned to the scene's local frame.
+
+        Raises:
+            ValueError: A nonempty plan is missing either decision-time ego pose.
         """
         if self._ego_coords_rig_to_aabb_center is None or self._ego_aabb_dims is None:
             raise ValueError(
@@ -433,9 +443,30 @@ class EvalDataAccumulator:
             parse_unstructured_debug_info=self.cfg.parse_unstructured_debug_info,
         )
 
-        # Add all accumulated driver responses
+        poses_local_to_ego_aabb = dict(self._actor_trajectory_data["EGO"])
+        pose_ego_aabb_to_rig = self._ego_coords_rig_to_aabb_center.inverse()
         for now_us, query_us, drive_response in self._driver_responses:
-            driver_responses.add_drive_response(drive_response, now_us, query_us)
+            if not drive_response.trajectory.poses:
+                continue
+
+            pose_estimated_local_to_rig = self._estimated_ego_poses.get(now_us)
+            if pose_estimated_local_to_rig is None:
+                raise ValueError(
+                    f"Missing estimated ego rig pose at driver decision {now_us} us"
+                )
+            pose_local_to_ego_aabb = poses_local_to_ego_aabb.get(now_us)
+            if pose_local_to_ego_aabb is None:
+                raise ValueError(
+                    f"Missing true ego box pose at driver decision {now_us} us"
+                )
+            pose_estimated_local_to_local = (
+                pose_local_to_ego_aabb
+                @ pose_ego_aabb_to_rig
+                @ pose_estimated_local_to_rig.inverse()
+            )
+            driver_responses.add_drive_response(
+                drive_response, now_us, query_us, pose_estimated_local_to_local
+            )
 
         return driver_responses
 

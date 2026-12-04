@@ -2,6 +2,36 @@
 This document lists major updates which change UX and require adaptation.
 It should be sorted by date (more recent on top) and link to MRs which introduce the changes.
 
+## December 2026 public sync updates (04.12.26)
+
+- **Renderer migration**: the default renderer is NuRec 26.10, requiring NVIDIA
+  driver R580 or newer. Custom NuRec deployments must use 26.10 or newer. Scenes
+  load on first use; renderer and physics launches no longer need an artifact
+  glob. See [onboarding](docs/ONBOARDING.md).
+- **Cosmos3 Sim-Auto**: run `renderer=cosmos3_sim_auto` with native 400 ms
+  generation, or add `chunking=cosmos3_sim_auto_requery_100ms` for 100 ms
+  replanning. Build the image and download the checkpoint as described in the
+  [renderer guide](docs/renderers/cosmos3_sim_auto.md). Video-model conditioning
+  now includes static actors.
+- **Traffic**: `trafficsim=track_idm` runs a CPU traffic model that adjusts agents'
+  speed along their recorded paths without model weights or scene maps.
+- **Navigation**: anonymized V5 navigation now covers all 2,369 clips in the
+  public suites. Route indices are split into `route_indices_<xx>.json` shards;
+  custom readers of the old single file must support these shards. Refresh with
+  `git lfs pull --include="data/nav/**"`.
+- **Evaluation**: optional online-map sidecars and sampled-plan scoring are
+  documented in the [evaluation guide](src/eval/README.md). Collision scoring
+  uses 3D actor volumes and aligns plans to the true decision-time ego pose;
+  off-road geometry and video overlays are corrected. Results can change, and
+  re-evaluation rejects nonempty plans missing their logged decision-time poses.
+- **Runtime and deployment**: workers share an evaluation pool, configurable
+  with `runtime.eval_processes`, and start in parallel. Startup rejects port
+  collisions. Slurm runs reuse completed scenesets and unchanged squash copies,
+  and direct Enroot runs bind services to their assigned GPU slots.
+- **Physics**: ground correction rejects excessive tilt and requires at least
+  six footprint samples spanning XY; rejected corrections keep the predicted
+  pose.
+
 ## November 2026 public sync updates (27.11.26)
 
 - **Alpamayo 2 Edge**: `driver=alpamayo2_edge`; `+exp/presets=alpamayo2_edge_public_2601`

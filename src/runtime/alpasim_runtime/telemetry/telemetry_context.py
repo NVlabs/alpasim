@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import threading
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -136,7 +137,7 @@ class TelemetryContext:
         )
         self._rpc_queue_depth_latest = Gauge(
             "alpasim_rpc_queue_depth_at_start_latest",
-            "Latest observed queue depth when an RPC was initiated",
+            "RPCs of the service in flight in this worker when the latest one started",
             ["service", *WORKER_LABELS],
             registry=self.registry,
         )
@@ -358,6 +359,16 @@ class TelemetryContext:
                 addr=self.bind_host,
                 registry=self.registry,
             )
+        except OSError as exc:
+            job_id = os.environ.get("SLURM_JOB_ID", "none")
+            raise OSError(
+                exc.errno,
+                f"Runtime worker {self.worker_id} could not bind "
+                f"{self.bind_host}:{self.port} (Slurm job {job_id}, "
+                f"pid {os.getpid()}): {exc.strerror}",
+            ) from exc
+
+        try:
             logger.info(
                 "Worker %d metrics endpoint listening on %s:%d",
                 self.worker_id,

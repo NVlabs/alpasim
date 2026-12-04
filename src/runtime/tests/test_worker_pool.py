@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import multiprocessing as mp
+import sys
+import threading
 from multiprocessing import Queue
 from types import SimpleNamespace
 from typing import cast
@@ -41,6 +43,22 @@ from alpasim_utils.types import T0_AUTO, ClipDataSource, Scene
 
 def _report_worker_start_method(args: SimpleNamespace) -> None:
     args.result_queue.put(mp.get_start_method())
+    args.ready_event.set()
+
+
+def _wait_then_signal_ready(args: SimpleNamespace) -> None:
+    assert args.release.wait(timeout=30)
+    args.ready_event.set()
+    assert isinstance(args.job_queue.get(timeout=30), _ShutdownSentinel)
+
+
+def _exit_before_ready(_args: SimpleNamespace) -> None:
+    sys.exit(1)
+
+
+def _exit_after_ready(args: SimpleNamespace) -> None:
+    args.ready_event.set()
+    sys.exit(1)
 
 
 def _make_pools(
@@ -71,6 +89,7 @@ def _make_pools(
 def _make_config_mock(nr_workers: int = 1) -> MagicMock:
     config = MagicMock()
     config.user.nr_workers = nr_workers
+    config.user.eval_processes = None
     config.user.smooth_trajectories = True
     config.user.clip_affine_dispatch.enabled = False
     config.user.clip_affine_dispatch.max_renderers_per_clip = 2
@@ -296,6 +315,18 @@ def test_parse_simulator_config_rejects_video_model_without_config(
         parse_simulator_config("user.yaml", "network.yaml")
 
 
+def test_parse_simulator_config_rejects_zero_eval_processes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _make_config_mock()
+    config.user.eval_processes = 0
+
+    _stub_parse_inputs(monkeypatch, config)
+
+    with pytest.raises(ValueError, match=r"runtime\.eval_processes"):
+        parse_simulator_config("user.yaml", "network.yaml")
+
+
 def test_parse_simulator_config_rejects_missing_renderer_kind(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -406,6 +437,26 @@ async def test_worker_runtime_lifecycle_inline() -> None:
 
 
 @pytest.mark.asyncio
+async def test_inline_worker_shutdown_reports_failure() -> None:
+    async def crash() -> None:
+        raise RuntimeError("Worker crashed before shutdown")
+
+    eval_pool = MagicMock()
+    runtime = WorkerRuntime(
+        job_queue=Queue(),
+        result_queue=Queue(),
+        worker_args=[],
+        inline_main=crash,
+        eval_pool=eval_pool,
+    )
+    await asyncio.sleep(0)
+
+    with pytest.raises(RuntimeError, match="Worker crashed before shutdown"):
+        await runtime.stop()
+    eval_pool.shutdown.assert_called_once_with()
+
+
+@pytest.mark.asyncio
 async def test_worker_runtime_starts_subprocesses_with_spawn(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -421,11 +472,138 @@ async def test_worker_runtime_starts_subprocesses_with_spawn(
     runtime = WorkerRuntime(
         job_queue=job_queue,
         result_queue=result_queue,
-        worker_args=[SimpleNamespace(result_queue=result_queue)],
+        worker_args=[
+            SimpleNamespace(
+                result_queue=result_queue,
+                ready_event=process_context.Event(),
+            )
+        ],
     )
 
-    assert result_queue.get(timeout=10) == "spawn"
-    await runtime.stop()
+    try:
+        await runtime.wait_until_ready(timeout=30)
+        assert result_queue.get(timeout=10) == "spawn"
+    finally:
+        await runtime.stop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("inline", [True, False], ids=["inline", "spawn"])
+async def test_worker_runtime_observes_readiness_at_deadline(
+    monkeypatch: pytest.MonkeyPatch, inline: bool
+) -> None:
+    context = mp.get_context("spawn")
+    args = SimpleNamespace(
+        job_queue=context.Queue(),
+        release=context.Event(),
+        ready_event=context.Event(),
+    )
+
+    async def inline_worker() -> None:
+        await asyncio.to_thread(_wait_then_signal_ready, args)
+
+    monkeypatch.setattr(worker_runtime_module, "worker_main", _wait_then_signal_ready)
+    runtime = WorkerRuntime(
+        job_queue=args.job_queue,
+        result_queue=context.Queue(),
+        worker_args=[args],
+        inline_main=inline_worker if inline else None,
+    )
+    deadline = asyncio.timeout(None)
+
+    async def expire_during_poll(delay: float) -> None:
+        args.release.set()
+        assert await asyncio.to_thread(args.ready_event.wait, 25)
+        deadline.reschedule(asyncio.get_running_loop().time())
+        await asyncio.sleep(delay)
+
+    try:
+        with monkeypatch.context() as poll:
+            poll.setattr(
+                worker_runtime_module,
+                "asyncio",
+                SimpleNamespace(timeout=lambda _: deadline, sleep=expire_during_poll),
+            )
+            await runtime.wait_until_ready(timeout=30)
+        assert deadline.expired()
+    finally:
+        args.release.set()
+        await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_worker_runtime_rejects_spawned_worker_exit_before_ready(
+    monkeypatch,
+) -> None:
+    process_context = mp.get_context("spawn")
+    monkeypatch.setattr(worker_runtime_module, "worker_main", _exit_before_ready)
+    runtime = WorkerRuntime(
+        job_queue=process_context.Queue(),
+        result_queue=process_context.Queue(),
+        worker_args=[SimpleNamespace(ready_event=process_context.Event())],
+    )
+
+    try:
+        with pytest.raises(RuntimeError, match=r"1 worker\(s\) crashed\."):
+            await runtime.wait_until_ready(timeout=10)
+    finally:
+        await runtime.stop()
+
+
+@pytest.mark.asyncio
+async def test_worker_runtime_rejects_spawned_worker_exit_after_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    process_context = mp.get_context("spawn")
+    ready_event = process_context.Event()
+    monkeypatch.setattr(worker_runtime_module, "worker_main", _exit_after_ready)
+    runtime = WorkerRuntime(
+        job_queue=process_context.Queue(),
+        result_queue=process_context.Queue(),
+        worker_args=[SimpleNamespace(ready_event=ready_event)],
+    )
+
+    try:
+        process = runtime._workers[0]
+        process.join(timeout=30)
+        assert ready_event.is_set()
+        assert process.exitcode == 1
+        with pytest.raises(RuntimeError, match=r"1 worker\(s\) crashed\."):
+            await runtime.wait_until_ready(timeout=1)
+    finally:
+        await runtime.stop()
+
+
+def test_worker_runtime_starts_workers_concurrently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A start that blocks until its child reads its arguments must not serialize.
+
+    Each fake start waits at one barrier for all the others, so serial starts
+    would break it. On IAD, 256 serial starts took 12 min.
+    """
+    barrier = threading.Barrier(4, timeout=10)
+
+    class _BarrierProcess:
+        def __init__(self, target: object, args: tuple[object, ...]) -> None:
+            del target, args
+
+        def start(self) -> None:
+            barrier.wait()
+
+    monkeypatch.setattr(
+        worker_runtime_module,
+        "_SPAWN_CONTEXT",
+        SimpleNamespace(Process=_BarrierProcess),
+    )
+
+    WorkerRuntime(
+        job_queue=Queue(),
+        result_queue=Queue(),
+        worker_args=cast(list, [SimpleNamespace(ready_event=None)] * 4),
+    )
+
+    assert not barrier.broken
 
 
 def test_worker_runtime_check_for_crashes_raises() -> None:

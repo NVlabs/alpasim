@@ -5,17 +5,32 @@ from __future__ import annotations
 
 import hashlib
 import os
+import socket
 import subprocess
-from contextlib import ExitStack
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager, suppress
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler
+from io import BytesIO
 from pathlib import Path
+from threading import Event, Thread
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from alpasim_wizard.context import TelemetryPorts, WizardContext
+from alpasim_wizard.context import (
+    TelemetryPorts,
+    WizardContext,
+    discover_gpu_allocation,
+)
 from alpasim_wizard.deployment.slurm_enroot import SlurmEnrootDeployment
-from alpasim_wizard.schema import RunMode
+from alpasim_wizard.schema import RunMethod, RunMode
 from alpasim_wizard.services import VolumeMount
+from alpasim_wizard.telemetry.slurm_process_exporter import (
+    MetricsHandler,
+    MetricsServer,
+)
 
 
 def _context(
@@ -207,6 +222,36 @@ def test_enroot_run_resolves_gpu_uuid_from_a_renumbered_multi_gpu_view(
     ]
 
 
+def test_enroot_run_uses_full_job_pool_when_step_gpu_mask_is_incomplete(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SLURM_JOB_GPUS", "1,2,3")
+    monkeypatch.setenv("SLURM_STEP_GPUS", "2,3")
+    monkeypatch.setenv("SLURM_GPUS_ON_NODE", "3")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "1,2")
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm_enroot.subprocess.run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(
+            args[0],
+            0,
+            stdout="0, GPU-job-1\n1, GPU-job-2\n2, GPU-job-3\n",
+        ),
+    )
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm.ensure_sqsh_path",
+        lambda image, caches: "/cache/driver.sqsh",
+    )
+    deployment = _deployment(
+        tmp_path, gpu_allocation=discover_gpu_allocation(RunMethod.SLURM_ENROOT)
+    )
+
+    command = deployment._to_enroot_run(_container(deployment, gpu=2), RunMode.ONESHOT)
+
+    assert "--env=NVIDIA_VISIBLE_DEVICES=GPU-job-3" in command
+    assert "--env=CUDA_VISIBLE_DEVICES=GPU-job-3" in command
+
+
 def test_enroot_run_rejects_an_ambiguous_gpu_view(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -288,6 +333,7 @@ def test_enroot_starts_process_exporter_on_host(
         pass
 
     command, log_dir, dry_run = commands[0]
+    assert command.startswith("exec ")
     assert "alpasim_wizard.telemetry.slurm_process_exporter" in command
     assert "--job-id=123" in command
     assert "--port=6102" in command
@@ -302,13 +348,211 @@ def test_enroot_starts_process_exporter_on_host(
     assert commands[1] == ("stop", process)
 
 
+def test_enroot_exporter_command_preserves_process_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deployment = _deployment(tmp_path)
+    wait = MagicMock(side_effect=lambda process: process.wait(timeout=10))
+    monkeypatch.setattr(deployment, "_wait_for_host_exporter", wait)
+
+    with socket.socket() as occupied:
+        occupied.bind(("0.0.0.0", 0))
+        port = occupied.getsockname()[1]
+        deployment.context.telemetry_ports.process_exporter = port
+        with deployment._host_process_exporter():
+            pass
+
+    wait.assert_called_once()
+    process = wait.call_args.args[0]
+    assert process.returncode == 1
+    output = (tmp_path / "txt-logs/os_dispatch_output.txt").read_text()
+    assert (
+        f"Host process exporter could not bind TCP port {port} "
+        f"(Slurm job 123, pid {process.pid})"
+    ) in output
+
+
 def test_enroot_rejects_host_process_exporter_startup_failure(tmp_path: Path) -> None:
     deployment = _deployment(tmp_path)
     process = MagicMock(spec=subprocess.Popen)
+    process.pid = 42
     process.poll.return_value = 1
 
-    with pytest.raises(RuntimeError, match="exited during startup"):
+    with pytest.raises(
+        RuntimeError,
+        match=r"exited during startup on TCP port 6102 \(Slurm job 123, pid 42\) with status 1",
+    ):
         deployment._wait_for_host_exporter(process)
+
+
+@contextmanager
+def _serve_exporter(deployment, handler):
+    with MetricsServer(("127.0.0.1", 0), handler) as exporter:
+        deployment.context.telemetry_ports.process_exporter = exporter.server_port
+        thread = Thread(target=exporter.serve_forever)
+        thread.start()
+        try:
+            yield exporter
+        finally:
+            exporter.shutdown()
+            thread.join()
+
+
+def _running_exporter(pid):
+    process = MagicMock(spec=subprocess.Popen)
+    process.pid = pid
+    process.poll.return_value = None
+    return process
+
+
+def test_wait_for_host_exporter_rejects_a_cut_off_pid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class CutOffReply(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", "3")
+            self.end_headers()
+            self.wfile.write(b"42")
+
+    deployment = _deployment(tmp_path)
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm._HOST_EXPORTER_START_TIMEOUT_SECONDS", 0.2
+    )
+    with _serve_exporter(deployment, CutOffReply):
+        with pytest.raises(TimeoutError, match="did not become ready"):
+            deployment._wait_for_host_exporter(_running_exporter(42))
+
+
+def test_wait_for_host_exporter_bounds_the_whole_reply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finished_reply = Event()
+
+    class SlowReply(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            pieces = (
+                b"HTTP/1.0 ",
+                b"200 OK\r\n",
+                b"Content-",
+                b"Length: ",
+                b"2\r\n",
+                b"\r\n",
+                b"42",
+            )
+            with suppress(BrokenPipeError, ConnectionResetError):
+                for piece in pieces:
+                    self.wfile.write(piece)
+                    time.sleep(0.04)
+                finished_reply.set()
+
+    deployment = _deployment(tmp_path)
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm._HOST_EXPORTER_START_TIMEOUT_SECONDS", 0.16
+    )
+    with _serve_exporter(deployment, SlowReply):
+        with pytest.raises(TimeoutError, match="did not become ready"):
+            deployment._wait_for_host_exporter(_running_exporter(42))
+        assert not finished_reply.is_set()
+
+
+def test_exporter_health_answers_while_metrics_are_collected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    collecting = Event()
+    release = Event()
+
+    def discover_pids(*_):
+        collecting.set()
+        assert release.wait(5)
+        return set()
+
+    def scrape(port: int) -> int:
+        connection = HTTPConnection("127.0.0.1", port, timeout=2)
+        try:
+            connection.request("GET", "/metrics")
+            with connection.getresponse() as response:
+                response.read()
+                return response.status
+        finally:
+            connection.close()
+
+    deployment = _deployment(tmp_path)
+    monkeypatch.setattr(MetricsHandler, "cache_until", 0.0)
+    monkeypatch.setattr(MetricsHandler, "cache_body", b"")
+    monkeypatch.setattr(
+        "alpasim_wizard.telemetry.slurm_process_exporter.discover_pids", discover_pids
+    )
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm._HOST_EXPORTER_START_TIMEOUT_SECONDS", 0.4
+    )
+    with (
+        _serve_exporter(deployment, MetricsHandler) as exporter,
+        ThreadPoolExecutor() as pool,
+    ):
+        exporter.job_id = "123"
+        exporter.procfs = exporter.cgroupfs = tmp_path
+        exporter.cache_seconds = 5
+        exporter.gpu_indices = ()
+        result = pool.submit(scrape, exporter.server_port)
+        try:
+            assert collecting.wait(2)
+            deployment._wait_for_host_exporter(_running_exporter(os.getpid()))
+            assert not result.done()
+        finally:
+            release.set()
+        assert result.result(timeout=2) == 200
+
+
+def test_wait_for_host_exporter_rejects_another_exporter_on_the_port(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deployment = _deployment(tmp_path)
+    with MetricsServer(("127.0.0.1", 0), MetricsHandler) as exporter:
+        deployment.context.telemetry_ports.process_exporter = exporter.server_port
+        thread = Thread(target=exporter.serve_forever)
+        thread.start()
+        try:
+            process = MagicMock(spec=subprocess.Popen)
+            process.poll.return_value = None
+            process.pid = os.getpid()
+            deployment._wait_for_host_exporter(process)
+
+            process.pid += 1
+            monkeypatch.setattr(
+                "alpasim_wizard.deployment.slurm._HOST_EXPORTER_START_TIMEOUT_SECONDS",
+                0.3,
+            )
+            with pytest.raises(TimeoutError, match="did not become ready"):
+                deployment._wait_for_host_exporter(process)
+        finally:
+            exporter.shutdown()
+            thread.join()
+
+
+def test_wait_for_host_exporter_rejects_a_longer_body_with_the_expected_pid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deployment = _deployment(tmp_path)
+    process = MagicMock(spec=subprocess.Popen)
+    process.pid = 42
+    process.poll.return_value = None
+    connection = MagicMock()
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.status = 200
+    response.getheader.return_value = "2"
+    response.read.side_effect = BytesIO(b"420").read
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm.HTTPConnection", lambda *a, **kw: connection
+    )
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm._HOST_EXPORTER_START_TIMEOUT_SECONDS", 0.3
+    )
+
+    with pytest.raises(TimeoutError, match="did not become ready"):
+        deployment._wait_for_host_exporter(process)
+    response.read.assert_called_with(3)
 
 
 def test_enroot_cleanup_terminates_service_processes(
@@ -501,6 +745,92 @@ def test_enroot_revalidates_same_size_changes_with_restored_mtime(
     os.utime(replacement, ns=(cached_stat.st_atime_ns, cached_stat.st_mtime_ns))
     deployment._stage_sqsh_images(*cache_config)
     assert replacement.read_bytes() == b"other"
+
+
+def _staging_deployment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: Path
+) -> SlurmEnrootDeployment:
+    deployment = _deployment(
+        tmp_path, node_local_sqsh_cache_dir=str(tmp_path / "cache")
+    )
+    container = _container(deployment, gpu=None)
+    deployment.container_set = SimpleNamespace(
+        sim=[container], prometheus=container, runtime=None
+    )
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm.ensure_sqsh_path",
+        lambda image, caches: str(source),
+    )
+    return deployment
+
+
+def _stage(deployment: SlurmEnrootDeployment) -> Path:
+    cache_config = deployment._node_local_cache_config()
+    assert cache_config is not None
+    deployment._stage_sqsh_images(*cache_config)
+    (staged,) = set(deployment._staged_sqsh_paths.values())
+    return Path(staged)
+
+
+def test_enroot_reuses_the_digest_of_an_unchanged_cached_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source.sqsh"
+    source.write_bytes(b"image")
+    later_ns = time.time_ns() + 10_000_000_000
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm_enroot.time.time_ns", lambda: later_ns
+    )
+    deployment = _staging_deployment(tmp_path, monkeypatch, source)
+    _stage(deployment)  # copies the image
+    copy = _stage(deployment)  # hashes the copy once and records its identity
+    copy_mtime_ns = copy.stat().st_mtime_ns
+
+    monkeypatch.setattr(
+        SlurmEnrootDeployment,
+        "_sqsh_digest",
+        MagicMock(side_effect=AssertionError("unchanged images must not be hashed")),
+    )
+    assert _stage(_staging_deployment(tmp_path, monkeypatch, source)) == copy
+    assert copy.stat().st_mtime_ns == copy_mtime_ns
+
+
+def test_enroot_rehashes_a_cached_copy_changed_after_its_digest_was_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source.sqsh"
+    source.write_bytes(b"image")
+    later_ns = time.time_ns() + 10_000_000_000
+    monkeypatch.setattr(
+        "alpasim_wizard.deployment.slurm_enroot.time.time_ns", lambda: later_ns
+    )
+    deployment = _staging_deployment(tmp_path, monkeypatch, source)
+    _stage(deployment)
+    copy = _stage(deployment)
+
+    # The faked clock says the digest is 10 s old. Let the coarse kernel clock
+    # advance too, so the write below gets a later ctime, as a real later write does.
+    time.sleep(0.05)
+    # A same-size write with restored mtime still changes the copy's ctime.
+    copy_stat = copy.stat()
+    copy.write_bytes(b"wrong")
+    os.utime(copy, ns=(copy_stat.st_atime_ns, copy_stat.st_mtime_ns))
+    assert _stage(deployment) == copy
+    assert copy.read_bytes() == b"image"
+
+
+def test_enroot_refreshes_the_eviction_age_of_a_day_old_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source.sqsh"
+    source.write_bytes(b"image")
+    deployment = _staging_deployment(tmp_path, monkeypatch, source)
+    copy = _stage(deployment)
+    two_days_ago_ns = time.time_ns() - 2 * 24 * 3600 * 1_000_000_000
+    os.utime(copy, ns=(two_days_ago_ns, two_days_ago_ns))
+
+    assert _stage(deployment) == copy
+    assert copy.stat().st_mtime_ns > two_days_ago_ns
 
 
 def test_enroot_replaces_incomplete_cached_sqsh(

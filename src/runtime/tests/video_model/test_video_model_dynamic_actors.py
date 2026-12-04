@@ -46,7 +46,7 @@ def _traffic_object(
     )
 
 
-def test_dynamic_world_state_samples_only_current_chunk_non_static_actors() -> None:
+def test_dynamic_world_state_samples_moving_and_static_actors_in_chunk() -> None:
     traffic_objects = TrafficObjects(
         {
             "car-1": _traffic_object(
@@ -80,8 +80,7 @@ def test_dynamic_world_state_samples_only_current_chunk_non_static_actors() -> N
         frame_interval_us=100_000,
     )
 
-    assert len(state.actors) == 2
-    car, pedestrian = state.actors
+    car, pedestrian, parked = state.actors
     assert car.class_id == ActorClassId.CAR
     assert car.bbox_dims.size_x == pytest.approx(4.5)
     assert [p.timestamp_us for p in car.trajectory.poses] == [
@@ -98,6 +97,12 @@ def test_dynamic_world_state_samples_only_current_chunk_non_static_actors() -> N
         200_000,
         300_000,
     ]
+
+    assert parked.class_id == ActorClassId.CAR
+    assert [p.timestamp_us for p in parked.trajectory.poses] == [100_000, 200_000]
+    assert [p.pose.vec.x for p in parked.trajectory.poses] == pytest.approx(
+        [10.0, 10.0]
+    )
 
 
 def test_dynamic_world_state_orders_actors_by_track_id() -> None:

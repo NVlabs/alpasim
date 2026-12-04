@@ -17,9 +17,9 @@ class OpenLoopCollisionScorer(Scorer):
     """Scores whether each planned trajectory collides with logged agents.
 
     At every inference step the driver returns a planned trajectory. This
-    scorer sweeps the ego bounding box along the first ``horizon_s`` seconds of
-    that plan and, at each planned future pose, checks whether it intersects the
-    recorded bounding box of any surrounding agent at the same absolute time.
+    scorer samples the ego bounding box along the first ``horizon_s`` seconds of
+    that plan. A contact requires overlap in both the footprint and the vertical
+    extent with a surrounding agent's recorded box at the same absolute time.
     Unlike ``CollisionScorer`` (which tests the executed ego pose), this is an
     open-loop check of the plan against the agents' recorded future motion.
 
@@ -97,11 +97,14 @@ class OpenLoopCollisionScorer(Scorer):
         first intersection.
         """
         for ts in future_timestamps:
-            ts = int(ts)
-            ego_polygon = plan.get_polygon_at_time(ts)
+            sample_time = np.array([ts])
+            ego_box = plan.interpolate(sample_time).to_extruded_polygons()[0]
             for trajectory in other_trajectories.values():
-                if ts not in trajectory.time_range_us:
+                if int(ts) not in trajectory.time_range_us:
                     continue
-                if ego_polygon.intersects(trajectory.get_polygon_at_time(ts)):
+                other_box = trajectory.interpolate(sample_time).to_extruded_polygons()[
+                    0
+                ]
+                if ego_box.intersects(other_box):
                     return True
         return False

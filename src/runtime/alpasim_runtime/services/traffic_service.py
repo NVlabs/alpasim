@@ -111,7 +111,11 @@ class TrafficService(ServiceBase[TrafficServiceStub]):
             return
 
         await profiled_rpc_call(
-            "start_session", "traffic", self.stub.start_session, session_request
+            "start_session",
+            "traffic",
+            self.stub.start_session,
+            session_request,
+            metadata=self._scene_metadata(clip_id),
         )
 
     async def _cleanup_session(self, session_info: SessionInfo) -> None:

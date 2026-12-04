@@ -8,22 +8,21 @@ from __future__ import annotations
 import threading
 from concurrent import futures
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import Any, Iterator
 
 import numpy as np
 import pytest
 import torch
 from alpasim_grpc.v0 import common_pb2, traffic_pb2, traffic_pb2_grpc
-from alpasim_runtime.errors import UnknownClipError
 from alpasim_trafficsim.grpc.catk_predictor import CatkPredictionUnavailableError
+from alpasim_trafficsim.grpc.catk_servicer import CatkTrafficServicer
 from alpasim_trafficsim.grpc.config import CatkLoaderConfig
-from alpasim_trafficsim.grpc.servicer import TrafficServiceServicer
 from alpasim_trafficsim.grpc.session import history as history_module
-from alpasim_trafficsim.grpc.session.history import (
-    _resample_trajectory_history,
-    merge_trajectory,
-)
+from alpasim_trafficsim.grpc.session.history import _resample_trajectory_history
+from alpasim_trafficsim.grpc.session.updates import merge_trajectory
 from alpasim_utils.geometry import trajectory_from_grpc
+from alpasim_utils.scene_artifact_headers import scene_artifact_metadata
 
 import grpc
 
@@ -33,16 +32,32 @@ PREDICTION_STEPS = 15
 DEFAULT_CLIP_ID = "clipgt-test-scene"
 
 
+def _artifact_path(clip_id: str) -> str:
+    return f"/scenes/{clip_id}.usdz"
+
+
 class FakeDataSourceLoader:
-    """Returns data handles for a fixed set of clip IDs."""
+    """Returns data handles for clips whose artifact sits at ``_artifact_path``."""
 
     def __init__(self, clip_ids: list[str] | None = None) -> None:
         self.source_ids = set(clip_ids or [DEFAULT_CLIP_ID])
 
-    def get_data_source(self, clip_id: str) -> str:
-        if clip_id not in self.source_ids:
-            raise UnknownClipError(clip_id)
+    def __call__(self, clip_id: str, artifact_path: str) -> str:
+        if clip_id not in self.source_ids or artifact_path != _artifact_path(clip_id):
+            raise FileNotFoundError(artifact_path)
         return clip_id
+
+
+class _ArtifactMetadataInterceptor(grpc.UnaryUnaryClientInterceptor):
+    """Names each clip-bearing request's artifact, as the runtime does."""
+
+    def intercept_unary_unary(self, continuation, client_call_details, request):
+        clip_id = getattr(request, "scene_id", "")
+        if clip_id:
+            client_call_details = client_call_details._replace(
+                metadata=scene_artifact_metadata(clip_id, _artifact_path(clip_id))
+            )
+        return continuation(client_call_details, request)
 
 
 class FakeSceneAdapter:
@@ -383,7 +398,7 @@ def _simulate_request(
 class RunningService:
     """A started gRPC service: a real client stub plus the servicer for asserts."""
 
-    def __init__(self, stub: Any, servicer: TrafficServiceServicer) -> None:
+    def __init__(self, stub: Any, servicer: CatkTrafficServicer) -> None:
         self.stub = stub
         self.servicer = servicer
 
@@ -398,6 +413,9 @@ class DirectContext:
         self.code = grpc.StatusCode.OK
         self.details = ""
 
+    def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
+        return scene_artifact_metadata(DEFAULT_CLIP_ID, _artifact_path(DEFAULT_CLIP_ID))
+
     def set_code(self, code: grpc.StatusCode) -> None:
         self.code = code
 
@@ -410,9 +428,9 @@ def _build_servicer(
     predictor: Any,
     env_data: dict[str, Any] | None = None,
     data_source_loader: Any | None = None,
-) -> TrafficServiceServicer:
+) -> CatkTrafficServicer:
     """Construct a servicer with injected fakes, bypassing loader/model setup."""
-    servicer = TrafficServiceServicer.__new__(TrafficServiceServicer)
+    servicer = CatkTrafficServicer.__new__(CatkTrafficServicer)
     servicer._server = None
     servicer._registry_lock = threading.Lock()
     servicer._sessions = {}
@@ -422,8 +440,8 @@ def _build_servicer(
     servicer._dt_us = DT_US
     servicer._minimum_history_length = MIN_HISTORY
     servicer._prediction_steps = PREDICTION_STEPS
-    servicer._loader_cfg = CatkLoaderConfig(usdz_folder="unused")
-    servicer._data_source_loader = data_source_loader or FakeDataSourceLoader()
+    servicer._loader_cfg = CatkLoaderConfig()
+    servicer._load_data_source = data_source_loader or FakeDataSourceLoader()
     servicer._scene_adapter = FakeSceneAdapter(env_data or _make_env_data())
     servicer._catk_predictor = predictor
     return servicer
@@ -478,6 +496,7 @@ def _serve(
     *,
     max_workers: int = 4,
     data_source_loader: Any | None = None,
+    send_artifact_paths: bool = True,
 ) -> Iterator[RunningService]:
     servicer = _build_servicer(
         predictor=predictor or RecordingPredictor(),
@@ -490,6 +509,8 @@ def _serve(
     channel = grpc.insecure_channel(f"localhost:{port}")
     try:
         grpc.channel_ready_future(channel).result(timeout=5)
+        if send_artifact_paths:
+            channel = grpc.intercept_channel(channel, _ArtifactMetadataInterceptor())
         stub = traffic_pb2_grpc.TrafficServiceStub(channel)
         yield RunningService(stub, servicer)
     finally:
@@ -509,11 +530,6 @@ def test_get_metadata_reports_service_version(
     metadata = service.stub.get_metadata(common_pb2.Empty())
     assert metadata.version_id.version_id == "test-traffic-service"
     assert metadata.minimum_history_length_us == MIN_HISTORY * DT_US
-
-
-def test_get_available_scenes_reports_clip_ids(service: RunningService) -> None:
-    response = service.stub.get_available_scenes(common_pb2.Empty())
-    assert DEFAULT_CLIP_ID in response.scene_ids
 
 
 def test_start_then_close_session_round_trips(service: RunningService) -> None:
@@ -628,6 +644,22 @@ def test_start_session_unknown_scene_returns_not_found() -> None:
                 )
             )
         assert exc.value.code() == grpc.StatusCode.NOT_FOUND
+
+
+def test_start_session_without_artifact_path_returns_not_found() -> None:
+    with _serve(send_artifact_paths=False) as service:
+        with pytest.raises(grpc.RpcError) as exc:
+            service.stub.start_session(_session_request(logged=[_ego_object()]))
+        assert exc.value.code() == grpc.StatusCode.NOT_FOUND
+        assert "x-nre-scene-url" in exc.value.details()
+
+
+def test_load_data_source_rejects_artifact_of_another_clip() -> None:
+    servicer = CatkTrafficServicer.__new__(CatkTrafficServicer)
+    servicer._load_artifact = lambda artifact_path: SimpleNamespace(scene_id="clip-B")
+
+    with pytest.raises(ValueError, match="holds clip clip-B, not clip-A"):
+        servicer._load_data_source("clip-A", "/scenes/clip-B.usdz")
 
 
 def test_simulate_inference_failure_returns_internal() -> None:

@@ -21,8 +21,9 @@ import logging
 import os
 import sys
 import traceback
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Executor
 from multiprocessing import Queue
+from multiprocessing.synchronize import Event
 from queue import Empty as QueueEmpty
 
 from alpasim_grpc.v0 import runtime_pb2
@@ -47,13 +48,12 @@ from alpasim_runtime.services.physics_service import PhysicsService
 from alpasim_runtime.services.sensorsim_service import SensorsimService
 from alpasim_runtime.services.traffic_service import TrafficService
 from alpasim_runtime.services.video_model_service import VideoModelService
-from alpasim_runtime.telemetry.rpc_wrapper import set_shared_rpc_tracking
 from alpasim_runtime.telemetry.telemetry_context import (
     TelemetryContext,
     try_get_context,
 )
 from alpasim_runtime.unbound_rollout import UnboundRollout
-from alpasim_runtime.worker.eval_pool import create_eval_executor
+from alpasim_runtime.worker.eval_pool import SharedEvalClient
 from alpasim_runtime.worker.ipc import (
     AssignedRolloutJob,
     JobResult,
@@ -80,7 +80,7 @@ async def run_single_rollout(
     version_ids: RolloutMetadata.VersionIds,
     rollouts_dir: str,
     eval_config: EvalConfig,
-    eval_executor: ProcessPoolExecutor,
+    eval_executor: Executor,
     force_gt_frame_cache: ForceGtFrameCache | None = None,
     nav_routes: NavRouteLibrary | None = None,
     ego_mask_overrides: dict[str, EgoMaskOverride] | None = None,
@@ -90,7 +90,10 @@ async def run_single_rollout(
     rollout: UnboundRollout | None = None
 
     try:
-        data_source = data_source_loader.get_data_source(job.scene.source.source_id)
+        clip_id = job.scene.source.source_id
+        data_source = data_source_loader.get_data_source(clip_id)
+        # Services load the clip from this path on first use.
+        artifact_paths = {clip_id: data_source_loader.artifact_path(clip_id)}
 
         # Create lightweight service objects (just channel + stub, no pool)
         driver = DriverService(
@@ -100,10 +103,12 @@ async def run_single_rollout(
         physics = PhysicsService(
             ep.physics.address,
             skip=ep.physics.skip,
+            artifact_paths=artifact_paths,
         )
         traffic = TrafficService(
             ep.trafficsim.address,
             skip=ep.trafficsim.skip,
+            artifact_paths=artifact_paths,
         )
         controller = ControllerService(
             ep.controller.address,
@@ -120,6 +125,7 @@ async def run_single_rollout(
                 ep.renderer.address,
                 skip=ep.renderer.skip,
                 camera_catalog=camera_catalog,
+                artifact_paths=artifact_paths,
             )
         elif user_config.renderer.kind == RendererKind.video_model:
             if user_config.renderer.video_model_config is None:
@@ -220,9 +226,11 @@ async def run_worker_loop(
     version_ids: RolloutMetadata.VersionIds,
     rollouts_dir: str,
     eval_config: EvalConfig,
+    eval_executor: Executor,
     parent_pid: int | None = None,
     nav_routes: NavRouteLibrary | None = None,
     ego_mask_overrides: dict[str, EgoMaskOverride] | None = None,
+    ready_event: Event | None = None,
 ) -> int:
     """
     Core job processing loop with concurrent consumers.
@@ -238,21 +246,17 @@ async def run_worker_loop(
         version_ids: Canonical version IDs from the parent process.
         rollouts_dir: Directory for rollout outputs.
         eval_config: Evaluation configuration.
+        eval_executor: Runs the CPU-bound scoring of each finished rollout.
         parent_pid: If None, running inline - skip orphan detection.
                     If set, running in subprocess - exit if parent dies.
         ego_mask_overrides: Clip selections loaded by the parent before dispatch.
         nav_routes: Route indices for navigation instructions; None disables them.
+        ready_event: Signals the parent once setup and consumer creation succeed.
 
     Returns:
         Number of rollouts completed by this worker.
     """
     module_logger = logging.getLogger(__name__)
-    module_logger.info(
-        "Worker %d ready with num_consumers=%d",
-        worker_id,
-        num_consumers,
-    )
-
     loop = asyncio.get_running_loop()
     shutdown_event = asyncio.Event()
     rollout_count = 0
@@ -274,12 +278,6 @@ async def run_worker_loop(
     # Freeze long-lived objects, install GC profiler, and reset counters so
     # telemetry excludes the startup sweep.
     setup_gc_pressure_profiler()
-
-    # Create a process pool for offloading CPU-bound eval computation.
-    # One slot per consumer so no consumer blocks waiting for a pool slot.
-    # Workers are spawned eagerly so the pool survives /dev/shm semaphore
-    # cleanup between now and the first evaluation; see eval_pool.py.
-    eval_executor = create_eval_executor(max_workers=num_consumers)
 
     async def job_consumer() -> None:
         """
@@ -349,12 +347,14 @@ async def run_worker_loop(
                 )
 
     # Spawn num_consumers consumer tasks -- each handles one job at a time
-    try:
-        async with asyncio.TaskGroup() as tg:
-            for _ in range(num_consumers):
-                tg.create_task(job_consumer())
-    finally:
-        eval_executor.shutdown(wait=True)
+    async with asyncio.TaskGroup() as tg:
+        for _ in range(num_consumers):
+            tg.create_task(job_consumer())
+        module_logger.info(
+            "Worker %d ready with num_consumers=%d", worker_id, num_consumers
+        )
+        if ready_event is not None:
+            ready_event.set()
 
     # TaskGroup ensures all consumers complete before exiting
     return rollout_count
@@ -374,13 +374,11 @@ async def worker_async_main(args: WorkerArgs) -> None:
     Handles worker setup (logging to file, metrics) then
     delegates to run_worker_loop for the actual job processing.
     """
-    # Initialize shared RPC tracking if provided (multiprocessing mode)
-    if args.shared_rpc_tracking is not None:
-        set_shared_rpc_tracking(args.shared_rpc_tracking)
-
     # Load user config (for scenarios, endpoints, etc.)
     user_config = typed_parse_config(args.user_config_path, UserSimulatorConfig)
-    data_source_loader = build_data_source_loader(user_config)
+    data_source_loader = build_data_source_loader(
+        user_config, artifact_paths=args.artifact_paths
+    )
 
     txt_logs_dir = os.path.join(args.log_dir, "txt-logs")
     rollouts_dir = os.path.join(args.log_dir, "rollouts")
@@ -419,25 +417,31 @@ async def worker_async_main(args: WorkerArgs) -> None:
     camera_catalog = CameraCatalog(user_config.extra_cameras)
 
     # TelemetryContext for live Prometheus scraping.
-    async with TelemetryContext(
-        port=args.telemetry_port,
-        worker_id=args.worker_id,
-        job_queue_depth_fn=args.job_queue.qsize,
-    ):
-        await run_worker_loop(
+    eval_executor = SharedEvalClient(args.eval_channel, parent_pid=args.parent_pid)
+    try:
+        async with TelemetryContext(
+            port=args.telemetry_port,
             worker_id=args.worker_id,
-            job_queue=args.job_queue,
-            result_queue=args.result_queue,
-            num_consumers=args.num_consumers,
-            user_config=user_config,
-            data_source_loader=data_source_loader,
-            camera_catalog=camera_catalog,
-            version_ids=args.version_ids,
-            rollouts_dir=rollouts_dir,
-            eval_config=args.eval_config,
-            parent_pid=args.parent_pid,
-            ego_mask_overrides=args.ego_mask_overrides,
-            nav_routes=args.nav_routes,
-        )
+            job_queue_depth_fn=args.job_queue.qsize,
+        ):
+            await run_worker_loop(
+                worker_id=args.worker_id,
+                job_queue=args.job_queue,
+                result_queue=args.result_queue,
+                num_consumers=args.num_consumers,
+                user_config=user_config,
+                data_source_loader=data_source_loader,
+                camera_catalog=camera_catalog,
+                version_ids=args.version_ids,
+                rollouts_dir=rollouts_dir,
+                eval_config=args.eval_config,
+                eval_executor=eval_executor,
+                parent_pid=args.parent_pid,
+                ego_mask_overrides=args.ego_mask_overrides,
+                nav_routes=args.nav_routes,
+                ready_event=args.ready_event,
+            )
+    finally:
+        eval_executor.shutdown()
 
     module_logger.info("Worker %d exiting", args.worker_id)

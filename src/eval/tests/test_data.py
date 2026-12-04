@@ -343,6 +343,7 @@ class TestDriverResponseDebugInfo:
             query_time_us=100_000,
             ego_raabb=sample_raabb,
             ego_coords_rig_to_aabb_center=Pose.identity(),
+            pose_estimated_local_to_local=Pose.identity(),
         )
 
         assert parsed.command_name is None
@@ -367,6 +368,7 @@ class TestDriverResponseDebugInfo:
             response,
             now_time_us=0,
             query_time_us=100_000,
+            pose_estimated_local_to_local=Pose.identity(),
         )
 
         parsed = driver_responses.per_timestep_driver_responses[0]
@@ -391,6 +393,7 @@ class TestDriverResponseDebugInfo:
             query_time_us=100_000,
             ego_raabb=sample_raabb,
             ego_coords_rig_to_aabb_center=Pose.identity(),
+            pose_estimated_local_to_local=Pose.identity(),
             parse_unstructured_debug_info=True,
         )
 
@@ -413,8 +416,73 @@ class TestDriverResponseDebugInfo:
             query_time_us=100_000,
             ego_raabb=sample_raabb,
             ego_coords_rig_to_aabb_center=Pose.identity(),
+            pose_estimated_local_to_local=Pose.identity(),
             parse_unstructured_debug_info=False,
         )
 
         assert parsed.command_name is None
         assert parsed.reasoning_text is None
+
+
+def test_camera_projector_uses_fisheye_intrinsics() -> None:
+    camera = eval_data.CameraSpec(resolution_w=1000, resolution_h=600)
+    fisheye = camera.opencv_fisheye_param
+    fisheye.focal_length_x = 400
+    fisheye.focal_length_y = 300
+    fisheye.principal_point_x = 500
+    fisheye.principal_point_y = 300
+    fisheye.radial_coeffs.extend([0.1, 0, 0, 0])
+    fisheye.max_angle = 0.5
+    calibration = eval_data.CameraCalibration("test", camera, Pose.identity())
+
+    pixels, mask = eval_data.CameraProjector(calibration).project_points(
+        np.array([[0.2, 0, 1], [0, 0.2, 1], [1, 0, 1], [0, 0, -1]])
+    )
+
+    theta = np.arctan(0.2)
+    radius = theta * (1 + 0.1 * theta**2)
+    np.testing.assert_array_equal(mask, [True, True, False, False])
+    np.testing.assert_allclose(
+        pixels, [[500 + 400 * radius, 300], [500, 300 + 300 * radius]]
+    )
+
+
+def test_camera_projector_resizes_ftheta_pixels_per_axis() -> None:
+    camera = eval_data.CameraSpec(resolution_w=800, resolution_h=400)
+    ftheta = camera.ftheta_param
+    ftheta.principal_point_x = 380
+    ftheta.principal_point_y = 210
+    ftheta.angle_to_pixeldist_poly.extend([0, 500])
+    ftheta.linear_cde.linear_c = 1.1
+    ftheta.linear_cde.linear_d = 0.2
+    ftheta.linear_cde.linear_e = -0.1
+    calibration = eval_data.CameraCalibration("test", camera, Pose.identity())
+    rays = np.array([[0.2, 0, 1], [0, 0.2, 1], [0.2, 0, -1]])
+
+    native_pixels, native_mask = eval_data.CameraProjector(calibration).project_points(
+        rays
+    )
+    resized_pixels, resized_mask = eval_data.CameraProjector(
+        calibration, actual_resolution=(400, 400)
+    ).project_points(rays)
+
+    np.testing.assert_array_equal(resized_mask, native_mask)
+    np.testing.assert_allclose(resized_pixels, native_pixels * [0.5, 1.0])
+
+
+def test_camera_projector_rejects_missing_fisheye_distortion() -> None:
+    camera = eval_data.CameraSpec(resolution_w=1000, resolution_h=600)
+    camera.opencv_fisheye_param.focal_length_x = 400
+    calibration = eval_data.CameraCalibration("test", camera, Pose.identity())
+
+    with pytest.raises(ValueError, match="exactly 4 radial coefficients"):
+        eval_data.CameraProjector(calibration)
+
+
+def test_camera_projector_rejects_missing_native_resolution_for_resize() -> None:
+    camera = eval_data.CameraSpec(resolution_h=600)
+    camera.opencv_pinhole_param.focal_length_x = 400
+    calibration = eval_data.CameraCalibration("test", camera, Pose.identity())
+
+    with pytest.raises(ValueError, match="invalid calibration resolution"):
+        eval_data.CameraProjector(calibration, actual_resolution=(400, 400))

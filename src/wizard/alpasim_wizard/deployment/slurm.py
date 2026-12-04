@@ -12,8 +12,10 @@ import socket
 import subprocess
 import sys
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+from threading import Timer
 from typing import Any, Iterator, List
 
 from ..context import WizardContext
@@ -114,6 +116,7 @@ class SlurmDeployment:
         )
         command = shlex.join(
             [
+                "exec",
                 sys.executable,
                 "-m",
                 "alpasim_wizard.telemetry.slurm_process_exporter",
@@ -139,16 +142,57 @@ class SlurmDeployment:
 
     def _wait_for_host_exporter(self, process: subprocess.Popen[str]) -> None:
         port = self.context.telemetry_ports.process_exporter
+        job_id = self.context.cfg.wizard.slurm_job_id
+        endpoint = f"TCP port {port} (Slurm job {job_id}, pid {process.pid})"
+        expected_pid = str(process.pid).encode("ascii")
         deadline = time.monotonic() + _HOST_EXPORTER_START_TIMEOUT_SECONDS
         while time.monotonic() < deadline:
-            if process.poll() is not None:
-                raise RuntimeError("Host process exporter exited during startup")
+            status = process.poll()
+            if status is not None:
+                raise RuntimeError(
+                    f"Host process exporter exited during startup on {endpoint} "
+                    f"with status {status}"
+                )
+            if self._exporter_reports_pid(port, expected_pid, deadline):
+                return
+            time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
+        raise TimeoutError(f"Host process exporter did not become ready on {endpoint}")
+
+    @staticmethod
+    def _exporter_reports_pid(port: int, expected_pid: bytes, deadline: float) -> bool:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        connection = HTTPConnection("127.0.0.1", port, timeout=min(0.1, remaining))
+        try:
+            connection.connect()
+            sock = connection.sock
+            assert sock is not None
+
+            def interrupt_request() -> None:
+                with suppress(OSError):
+                    sock.shutdown(socket.SHUT_RDWR)
+
+            # A socket's inactivity timeout can restart after each part of a reply.
+            timer = Timer(max(0.0, deadline - time.monotonic()), interrupt_request)
+            timer.start()
             try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.1):
-                    return
-            except OSError:
-                time.sleep(0.1)
-        raise TimeoutError(f"Host process exporter did not open port {port}")
+                connection.request("GET", "/healthz")
+                with connection.getresponse() as response:
+                    return (
+                        response.status == 200
+                        and response.getheader("Content-Length")
+                        == str(len(expected_pid))
+                        and response.read(len(expected_pid) + 1) == expected_pid
+                        and time.monotonic() < deadline
+                    )
+            finally:
+                timer.cancel()
+                timer.join()
+        except (OSError, HTTPException):
+            return False
+        finally:
+            connection.close()
 
     def _service_log_path(self, container: ContainerDefinition) -> str:
         job_id = container.context.cfg.wizard.slurm_job_id

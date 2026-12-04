@@ -1,0 +1,14 @@
+# @package _global_
+# The released Sim-Auto checkpoint samples three latents per block.
+defines:
+  cosmos3_sim_auto_cadence: native
+runtime:
+  renderer:
+    video_model_config:
+      fps: 30
+      first_chunk_frames: 1
+      chunk_frames: 12
+
+  simulation_config:
+    control_timestep_us: 399_996
+    force_gt_duration_us: 2_033_313

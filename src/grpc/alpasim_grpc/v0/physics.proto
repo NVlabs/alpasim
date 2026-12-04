@@ -10,7 +10,6 @@ import "alpasim_grpc/v0/common.proto";
 service PhysicsService {
     rpc ground_intersection (PhysicsGroundIntersectionRequest) returns (PhysicsGroundIntersectionReturn);
     rpc get_version (common.Empty) returns (common.VersionId);
-    rpc get_available_scenes (common.Empty) returns (common.AvailableScenesReturn);
 }
 
 message PhysicsGroundIntersectionRequest {

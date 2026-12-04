@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2025 NVIDIA Corporation
 
-// This file is manually kept in sync with protos in NRE (nre.grpc.protos).
-// In the future we should develop an abstraction layer to avoid directly baking NRE protos into the codebase.
+// Shared AlpaSim messages include types that match NuRec's wire format.
 
 syntax = "proto3";
 

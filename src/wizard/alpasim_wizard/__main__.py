@@ -4,6 +4,7 @@
 import os
 from contextlib import ExitStack
 
+from .context import WizardContext
 from .deployment.slurm import mps_daemon
 from .schema import AlpasimConfig
 from .setup_omegaconf import main_wrapper, update_scene_config, validate_config
@@ -25,8 +26,8 @@ def run_wizard(cfg: AlpasimConfig) -> None:
             stack.enter_context(mps_daemon(cfg.wizard))
         # Then update scene config if needed
         update_scene_config(cfg)
-        # Finally create and run the wizard
-        AlpasimWizard.create(cfg).cast()
+        context = WizardContext.create(cfg, stack)
+        AlpasimWizard(context).cast()
 
 
 def main() -> None:

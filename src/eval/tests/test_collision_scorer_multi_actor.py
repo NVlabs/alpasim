@@ -89,3 +89,45 @@ def test_front_and_rear_contacts_are_order_invariant(default_eval_config) -> Non
         "collision_any": [True, False],
     }
     assert fault == [1.0, 0.0]
+
+
+def test_collision_requires_vertical_overlap(default_eval_config) -> None:
+    timestamps = np.array([0, 1_000_000, 2_000_000], dtype=np.uint64)
+    rotations = np.tile([0.0, 0.0, 0.0, 1.0], (3, 1))
+    ego = RenderableTrajectory(
+        timestamps, np.zeros((3, 3)), rotations, RAABB(2.0, 1.0, 1.0, 0.0)
+    )
+    # The other box overlaps the ego's front bumper in XY at every sample.
+    # Its vertical interval is first above ego, then exactly touching, then below.
+    other = RenderableTrajectory(
+        timestamps,
+        np.array([[1.5, 0, 12], [1.5, 0, 1.5], [1.5, 0, -12]]),
+        rotations,
+        RAABB(2.0, 1.0, 2.0, 0.0),
+    )
+    polygons = ActorPolygons.from_actor_trajectories({"EGO": ego, "other": other})
+    metrics = CollisionScorer(default_eval_config).calculate(
+        SimpleNamespace(timestamps_us=timestamps, actor_polygons=polygons)
+    )
+    flags = {metric.name: metric.values for metric in metrics}
+    assert flags["collision_any"] == [False, True, False]
+    assert flags["collision_front"] == [False, True, False]
+
+
+def test_collision_checks_rounded_footprints_after_spatial_lookup(
+    default_eval_config,
+) -> None:
+    timestamps = np.array([0], dtype=np.uint64)
+    rotations = np.array([[0.0, 0.0, 0.0, 1.0]])
+    rounded_box = RAABB(2.0, 2.0, 1.0, 0.5)
+    ego = RenderableTrajectory(timestamps, np.zeros((1, 3)), rotations, rounded_box)
+    # The XY bounding rectangles overlap, while the two rounded corners clear.
+    other = RenderableTrajectory(
+        timestamps, np.array([[1.85, 1.85, 0.0]]), rotations, rounded_box
+    )
+    polygons = ActorPolygons.from_actor_trajectories({"EGO": ego, "other": other})
+    metrics = CollisionScorer(default_eval_config).calculate(
+        SimpleNamespace(timestamps_us=timestamps, actor_polygons=polygons)
+    )
+    flags = {metric.name: metric.values for metric in metrics}
+    assert flags["collision_any"] == [False]

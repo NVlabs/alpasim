@@ -83,3 +83,29 @@ Main components of the codebase:
 ### Building
 
 The eval service is built from the **top-level Dockerfile** at the repo root (same image as other services). Use the main project build and CI; there is no separate eval-only image or `build.sh` in this module. The wizard uses the image produced by the top-level build when running evaluations.
+
+
+## Online-map evaluation
+
+By default, offroad scoring and the video map overlays use each scene's static USDZ map. Set
+`eval.online_map.directory=<dir>` to use exact-artifact online-map sidecars instead. The
+directory holds `<artifact_uuid>.online_map.json.gz` or
+`<scene_id>/<artifact_uuid>.online_map.json.gz`.
+
+With the directory set, evaluation picks the map source for each scene in this order:
+
+1. The scene's sidecar, if the directory has one. The sidecar takes precedence over the static
+   map, even when the static map is usable.
+2. Otherwise, the scene's static map. A scene with neither a sidecar nor a usable static map
+   fails evaluation.
+
+An ambiguous, mismatched or malformed sidecar always fails evaluation.
+
+Each ego pose uses the snapshot recorded nearest the ego rig;
+the selection thresholds are documented in `OnlineMapConfig` (`src/eval/schema.py`). Poses
+without a usable snapshot are unknown. Rollouts with unknown steps are excluded from the
+aggregate metrics and listed in `results-summary.json`.
+
+Set `eval.candidate_trajectories.enabled=true` to score every plan the driver samples at each
+decision. The `candidate/...` series travel only in the rollout return, so offline ASL
+evaluation does not compute them.

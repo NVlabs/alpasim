@@ -69,3 +69,13 @@ def test_other_json_files_beside_route_indices_are_ignored(tmp_path: Path) -> No
     assert find_route_indices(tmp_path, {"clipgt-aaa"}) == {
         "clipgt-aaa": tmp_path / "suite" / "aaa.pkl"
     }
+
+
+def test_only_shards_of_requested_clip_prefixes_are_read(tmp_path: Path) -> None:
+    (tmp_path / "route_indices_ab.json").write_text(json.dumps({"ab12": {"x": 1}}))
+    # Invalid JSON: reading this shard would raise.
+    (tmp_path / "route_indices_cd.json").write_text("{not json")
+
+    assert find_route_indices(tmp_path, {"clipgt-ab12", "ab99"}) == {
+        "clipgt-ab12": tmp_path / "route_indices_ab.json"
+    }

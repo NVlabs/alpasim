@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from asyncio import Lock
+from collections.abc import Mapping
 from typing import Any, Dict, Type, cast
 
 from alpasim_grpc.v0.common_pb2 import Empty
@@ -70,8 +71,9 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
         address: str,
         skip: bool,
         camera_catalog: CameraCatalog,
+        artifact_paths: Mapping[str, str] | None = None,
     ):
-        super().__init__(address, skip)
+        super().__init__(address, skip, artifact_paths)
         self._available_ego_masks: AvailableEgoMasksReturn | None = None
         self._available_ego_masks_lock = Lock()
         self._camera_catalog = camera_catalog
@@ -97,13 +99,18 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
         method_name: str,
         stub_method: Any,
         request: Any,
+        clip_id: str | None,
     ) -> Any:
-        """Call a sensorsim RPC with the service's shared retry and timeout policy."""
+        """Call a sensorsim RPC with the service's shared retry and timeout policy.
+
+        Clip-bearing requests name the clip's artifact, which NRE loads on demand.
+        """
         return await profiled_rpc_call(
             method_name,
             "sensorsim",
             stub_method,
             request,
+            metadata=None if clip_id is None else self._scene_metadata(clip_id),
             retry_delays_s=SENSORSIM_RETRY_DELAYS_S,
             transient_error_details=SENSORSIM_TRANSIENT_ERROR_DETAILS,
             timeout=SENSORSIM_RPC_TIMEOUT_S,
@@ -182,6 +189,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
                     "get_available_cameras",
                     self.stub.get_available_cameras,
                     request,
+                    clip_id,
                 )
 
                 await session_info.broadcaster.broadcast(
@@ -221,6 +229,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
                 "get_available_ego_masks",
                 self.stub.get_available_ego_masks,
                 request,
+                None,
             )
 
             await session_info.broadcaster.broadcast(
@@ -498,6 +507,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             "batch_render_rgb",
             self.stub.batch_render_rgb,
             request,
+            clip_id,
         )
 
         images_with_metadata = self._batch_return_to_images(
@@ -555,6 +565,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             "render_aggregated",
             self.stub.render_aggregated,
             request,
+            clip_id,
         )
 
         if len(response.rgb_returns) != len(camera_triggers):
@@ -636,6 +647,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             "render_rgb",
             self.stub.render_rgb,
             request,
+            clip_id,
         )
 
         self._validate_rgb_metadata_matches_trigger(
