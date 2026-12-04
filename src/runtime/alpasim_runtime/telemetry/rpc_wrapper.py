@@ -4,23 +4,20 @@
 """
 Wrapper for profiling gRPC calls with queue depth and blocking time tracking.
 
-Supports both single-process and multiprocessing modes. For multiprocessing,
-call init_shared_rpc_tracking() with the worker process context in the main
-process before spawning workers, then call set_shared_rpc_tracking() in each
-worker with the returned values.
+Queue depth counts the RPCs in flight in this process per service, so each
+worker reports its own. A count shared between workers through a
+multiprocessing Manager cost every RPC eight blocking round trips from the
+event loop to the Manager process.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import threading
 import time
+from collections import Counter
 from collections.abc import Sequence
-from contextlib import AbstractContextManager
-from multiprocessing.context import BaseContext
-from multiprocessing.managers import SyncManager
-from typing import Any, Callable, MutableMapping
+from typing import Any, Callable
 
 import grpc
 
@@ -28,70 +25,8 @@ from .telemetry_context import try_get_context
 
 logger = logging.getLogger(__name__)
 
-# Type alias for lock-like objects (context managers)
-LockLike = AbstractContextManager[bool]
-
-# Tuple type for passing shared state between processes
-SharedRpcTracking = tuple[MutableMapping[str, int], LockLike]
-
-
-# Module-level state - defaults to local dict, can be upgraded to shared
-_active_rpc_counts: MutableMapping[str, int] = {}
-_rpc_lock: LockLike = threading.Lock()
-_manager: SyncManager | None = None
-
-
-def init_shared_rpc_tracking(process_context: BaseContext) -> SharedRpcTracking:
-    """
-    Initialize shared RPC tracking for multiprocessing.
-
-    Call this in the main process before spawning workers.
-    Returns SharedRpcTracking tuple to pass to worker processes.
-
-    Example:
-        # In main process
-        process_context = multiprocessing.get_context("spawn")
-        shared_tracking = init_shared_rpc_tracking(process_context)
-
-        # Pass to workers via initializer or args
-        process = process_context.Process(target=worker, args=(shared_tracking,))
-    """
-    global _active_rpc_counts, _rpc_lock, _manager
-    _manager = process_context.Manager()
-    _active_rpc_counts = _manager.dict()
-    _rpc_lock = _manager.Lock()
-    return _active_rpc_counts, _rpc_lock
-
-
-def set_shared_rpc_tracking(shared: SharedRpcTracking) -> None:
-    """
-    Set the shared RPC tracking state in a worker process.
-
-    Call this at worker initialization with the tuple from init_shared_rpc_tracking().
-
-    Example:
-        def worker(shared_tracking):
-            set_shared_rpc_tracking(shared_tracking)
-            # ... worker code that uses profiled_rpc_call ...
-    """
-    global _active_rpc_counts, _rpc_lock
-    _active_rpc_counts, _rpc_lock = shared
-
-
-def _increment_count(service_type: str) -> int:
-    """Atomically increment and return the old count."""
-    with _rpc_lock:
-        count = _active_rpc_counts.get(service_type, 0)
-        _active_rpc_counts[service_type] = count + 1
-        return count
-
-
-def _decrement_count(service_type: str) -> None:
-    """Atomically decrement the count."""
-    with _rpc_lock:
-        _active_rpc_counts[service_type] = max(
-            0, _active_rpc_counts.get(service_type, 0) - 1
-        )
+# RPCs in flight per service. Only the event loop thread changes it.
+_active_rpc_counts: Counter[str] = Counter()
 
 
 def _is_transient_error(
@@ -188,7 +123,8 @@ async def _profiled_rpc_call_once(
     fut = stub_call(*args, **kwargs)
 
     # Track queue depth at start
-    queue_depth_at_start = _increment_count(service_type)
+    queue_depth_at_start = _active_rpc_counts[service_type]
+    _active_rpc_counts[service_type] += 1
 
     # Initialize timing variables before try block so they're always defined in finally
     t_start = time.perf_counter()
@@ -205,7 +141,7 @@ async def _profiled_rpc_call_once(
         result = await fut
         return result
     finally:
-        _decrement_count(service_type)
+        _active_rpc_counts[service_type] -= 1
         t_resume = time.perf_counter()
 
         # Record duration

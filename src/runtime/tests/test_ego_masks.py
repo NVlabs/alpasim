@@ -138,7 +138,9 @@ async def test_startup_passes_one_parsed_snapshot_and_logs_coverage(
     monkeypatch.setattr(runtime_context, "parse_simulator_config", lambda *args: config)
     monkeypatch.setattr(runtime_context, "typed_parse_config", lambda *args: object())
     monkeypatch.setattr(runtime_context, "gather_versions_from_addresses", AsyncMock())
-    monkeypatch.setattr(runtime_context, "validate_scenarios", AsyncMock())
+    monkeypatch.setattr(
+        runtime_context, "validate_scenarios", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(
         runtime_context,
         "build_data_source_loader",

@@ -63,6 +63,16 @@ def test_rig_loads_camera_frame_ranges() -> None:
     assert rig.first_camera_frame_end_us(["camera_front", "camera_left"]) == 1_100
 
 
+def test_rig_loads_nurec_world_transform_key() -> None:
+    rig_json = json.loads(_rig_json({"unique-front": [[-1, 1_200]]}))
+    rig_json["world_to_nurec"] = rig_json.pop("world_to_nre")
+    rig_json["world_to_nurec"]["matrix"][0][3] = 5.0
+
+    (rig,) = Rig.load_from_json(json.dumps(rig_json))
+
+    assert rig.world_to_nre[0, 3] == 5.0
+
+
 def test_rig_clip_start_drops_early_frames_and_trims_trajectory() -> None:
     """clip_start trims the trajectory to the offset and drops earlier frames."""
     (rig,) = Rig.load_from_json(

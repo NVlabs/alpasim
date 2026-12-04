@@ -16,6 +16,7 @@ from typing import Tuple
 import cv2
 import numpy as np
 from alpasim_grpc.v0 import sensorsim_pb2
+from alpasim_utils.camera import scale_ftheta_intrinsics
 
 from .schema import RectificationTargetConfig
 
@@ -401,78 +402,6 @@ class FthetaToPinholeRectifier:
         return rectified
 
 
-def _scale_ftheta_intrinsics_to_resolution(
-    intrinsics: sensorsim_pb2.FthetaCameraParam,
-    native_resolution_hw: tuple[int, int],
-    target_resolution_hw: tuple[int, int],
-) -> sensorsim_pb2.FthetaCameraParam:
-    """Return a copy of `intrinsics` scaled to `target_resolution_hw`.
-
-    The y-axis scale is applied through the radial terms (angle→pixel distance),
-    and the x-axis scale is captured by the linear C/D terms so we can represent
-    anisotropic resizing without double-scaling the radius.
-    """
-
-    native_h, native_w = native_resolution_hw
-    target_h, target_w = target_resolution_hw
-    scale_x = target_w / native_w
-    scale_y = target_h / native_h
-    if not np.isclose(scale_x, scale_y, atol=1e-6):
-        logger.warning(
-            "Anisotropic f-theta scaling: native=%s, target=%s, scales=(%.6f, %.6f)",
-            native_resolution_hw,
-            target_resolution_hw,
-            scale_x,
-            scale_y,
-        )
-
-    scaled = sensorsim_pb2.FthetaCameraParam()
-    scaled.CopyFrom(intrinsics)
-
-    scaled.principal_point_x *= scale_x
-    scaled.principal_point_y *= scale_y
-
-    # Scale the radial terms with the vertical factor; the x-axis scale is
-    # injected via the linear C/D terms below to represent anisotropic resizing.
-    radial_scale = scale_y
-    if len(scaled.angle_to_pixeldist_poly):
-        coeffs = (
-            np.asarray(scaled.angle_to_pixeldist_poly, dtype=np.float64) * radial_scale
-        )
-        scaled.angle_to_pixeldist_poly[:] = []
-        scaled.angle_to_pixeldist_poly.extend(coeffs.tolist())
-    if len(scaled.pixeldist_to_angle_poly):
-        powers = np.power(radial_scale, np.arange(len(scaled.pixeldist_to_angle_poly)))
-        coeffs = np.asarray(scaled.pixeldist_to_angle_poly, dtype=np.float64)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            coeffs = np.divide(
-                coeffs,
-                powers,
-                out=np.zeros_like(coeffs),
-                where=powers != 0,
-            )
-        scaled.pixeldist_to_angle_poly[:] = []
-        scaled.pixeldist_to_angle_poly.extend(coeffs.tolist())
-
-    # Apply the remaining x-axis scaling through the linear terms so we do not
-    # double-scale the radius when the resize is anisotropic.
-    linear_c = (
-        intrinsics.linear_cde.linear_c if intrinsics.HasField("linear_cde") else 1.0
-    )
-    linear_d = (
-        intrinsics.linear_cde.linear_d if intrinsics.HasField("linear_cde") else 0.0
-    )
-    linear_e = (
-        intrinsics.linear_cde.linear_e if intrinsics.HasField("linear_cde") else 0.0
-    )
-    x_ratio = scale_x / radial_scale
-    scaled.linear_cde.linear_c = linear_c * x_ratio
-    scaled.linear_cde.linear_d = linear_d * x_ratio
-    scaled.linear_cde.linear_e = linear_e
-
-    return scaled
-
-
 def build_ftheta_rectifier_for_resolution(
     camera_proto: sensorsim_pb2.AvailableCamerasReturn.AvailableCamera,
     target_cfg: RectificationTargetConfig,
@@ -492,7 +421,7 @@ def build_ftheta_rectifier_for_resolution(
 
     # The intrinsics are for the native camera resolution, so we need to scale them
     # to the resolution that the camera was actually rendered at.
-    scaled_intrinsics = _scale_ftheta_intrinsics_to_resolution(
+    scaled_intrinsics = scale_ftheta_intrinsics(
         intrinsics=camera_proto.intrinsics.ftheta_param,
         native_resolution_hw=native_resolution_hw,
         target_resolution_hw=source_resolution_hw,

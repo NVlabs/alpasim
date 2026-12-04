@@ -116,5 +116,5 @@ class SimpleScenarioEvaluator:
     def cfg(self) -> EvalConfig:
         return self._evaluator.cfg
 
-    def evaluate(self, scenario_input):  # noqa: ANN001
-        return self._evaluator.evaluate(scenario_input)
+    def evaluate(self, scenario_input, score_candidates=False):  # noqa: ANN001
+        return self._evaluator.evaluate(scenario_input, score_candidates)

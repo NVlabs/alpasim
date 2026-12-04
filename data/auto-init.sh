@@ -18,14 +18,16 @@ model_labels=(
   "A1.5 (HuggingFace, nvidia/Alpamayo-1.5-10B)"
   "A2 Super (HuggingFace, nvidia/Alpamayo2-Super)"
   "A2 Edge (HuggingFace, nvidia/Alpamayo2-Edge)"
+  "Cosmos3 Sim-Auto (HuggingFace, nvidia/Cosmos3-Nano-Sim-Auto)"
 )
-model_states=( 1 0 0 0 0 )
+model_states=( 1 0 0 0 0 0 )
 model_commands=(
   '"${SCRIPT_DIR}/download_vavam_assets.sh" --model vavam-b'
   'uv run hf download nvidia/Alpamayo-R1-10B'
   'uv run hf download nvidia/Alpamayo-1.5-10B && uv run hf download nvidia/Cosmos-Reason2-8B'
   'uv run hf download nvidia/Alpamayo2-Super'
   'uv run hf download nvidia/Alpamayo2-Edge'
+  'uv run hf download nvidia/Cosmos3-Nano-Sim-Auto --revision bea7452062866fdd8eebe4c38f305d02baed3699 --local-dir "${SCRIPT_DIR}/renderers/cosmos3_sim_auto"'
 )
 
 # ---------------------------------------------------------------------------

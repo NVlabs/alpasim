@@ -1,0 +1,8 @@
+# @package _global_
+defaults:
+  - cosmos3_sim_auto_common
+  - _self_
+
+wizard:
+  external_services:
+    renderer: ???

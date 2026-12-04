@@ -25,6 +25,74 @@ from eval.aggregation.processing import (
 from eval.schema import SceneScoreConfig
 
 
+def _with_unknown_offroad(df: pl.DataFrame, unknown: pl.Expr) -> pl.DataFrame:
+    """Mark offroad as an unknown-on-invalid metric, invalid where ``unknown`` holds."""
+    is_offroad = pl.col("name") == "offroad"
+    return df.with_columns(
+        is_offroad.alias("invalid_is_unknown"),
+        (pl.col("valid") & ~(is_offroad & unknown)).alias("valid"),
+    )
+
+
+@pytest.mark.parametrize("all_unknown", [False, True])
+def test_unknown_steps_exclude_rollouts_and_are_reported(
+    unified_metrics_df, tmp_path, all_unknown
+):
+    metrics = _with_unknown_offroad(
+        unified_metrics_df,
+        (pl.col("timestamps_us") == 1000)
+        & (pl.lit(all_unknown) | (pl.col("rollout_id") == "rollout1")),
+    )
+    reasons = metrics.filter(pl.col("name") == "offroad").with_columns(
+        pl.lit("online_map_selection_reason").alias("name"),
+        pl.lit("last").alias("time_aggregation"),
+        pl.lit(False).alias("invalid_is_unknown"),
+        pl.when(pl.col("valid")).then(0.0).otherwise(5.0).alias("values"),
+        pl.lit(True).alias("valid"),
+    )
+    frame = pl.concat([metrics, reasons])
+    result = aggregate_and_write_metrics_results_txt(
+        frame,
+        output_path=str(tmp_path),
+        allow_aggregation_with_failed_rollouts=True,
+    )
+    assert result.df_wide_avg_t.height == (0 if all_unknown else 4)
+    summary = json.loads((tmp_path / "results-summary.json").read_text())
+    failures = [r for r in summary["rollouts"] if r["status"] == "fail"]
+    assert len(failures) == (8 if all_unknown else 4)
+    assert {r["rollout_id"] for r in failures} == (
+        {"rollout1", "rollout2"} if all_unknown else {"rollout1"}
+    )
+    assert all(
+        r["failure_reason"]
+        == "Unknown offroad; unobserved timesteps: 1; online-map selection: UNOBSERVED"
+        for r in failures
+    )
+    assert len(summary["rollouts"]) == 8
+    rejected_dir = tmp_path / "rejected"
+    rejected_dir.mkdir()
+    with pytest.raises(ValueError, match="unknown metric outcomes"):
+        aggregate_and_write_metrics_results_txt(
+            frame,
+            output_path=str(rejected_dir),
+            allow_aggregation_with_failed_rollouts=False,
+        )
+    assert (rejected_dir / "results-summary.json").is_file()
+
+
+def test_unknown_steps_in_warmup_do_not_exclude_rollouts(unified_metrics_df):
+    frame = _with_unknown_offroad(
+        unified_metrics_df, pl.col("timestamps_us") == 1000
+    ).with_columns(
+        pl.when((pl.col("name") == "eval_relevant") & (pl.col("timestamps_us") == 1000))
+        .then(0.0)
+        .otherwise(pl.col("values"))
+        .alias("values"),
+    )
+    result = aggregate_and_write_metrics_results_txt(frame)
+    assert result.df_wide_avg_t.height == 8
+
+
 # Fixtures for commonly used dataframes
 @pytest.fixture
 def unified_metrics_df() -> pl.DataFrame:

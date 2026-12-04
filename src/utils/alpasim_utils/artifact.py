@@ -9,6 +9,7 @@ import os
 import tempfile
 import threading
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -19,6 +20,9 @@ from alpasim_utils.scene_data_source import SceneDataSource
 from alpasim_utils.scene_metadata import Metadata
 
 logger = logging.getLogger(__name__)
+
+# Threads that read USDZ metadata in ``Artifact.discover_from_glob``.
+_DISCOVERY_THREADS = 32
 
 try:
     from alpasim_utils.ground_snap import snap_vector_map_to_ground
@@ -113,6 +117,9 @@ class Artifact(SceneDataSource):
     ) -> dict[str, Artifact]:
         """
         A factory method to create artifact instances
+
+        Reads the metadata of the artifacts with a thread pool: on a network
+        file system, opening each USDZ is latency bound.
         """
         assert glob_query.endswith(
             ".usdz"
@@ -126,9 +133,15 @@ class Artifact(SceneDataSource):
             for path in glob.glob(glob_query, recursive=recursive)
         }
 
+        # Each artifact opens its own zip file, so the reads are independent.
+        with ThreadPoolExecutor(max_workers=_DISCOVERY_THREADS) as executor:
+            scene_ids = list(
+                executor.map(lambda artifact: artifact.scene_id, artifacts.values())
+            )
+
         clip_id_to_artifact_paths: dict[str, list[str]] = {}
-        for path, artifact in artifacts.items():
-            clip_id_to_artifact_paths.setdefault(artifact.scene_id, []).append(path)
+        for path, scene_id in zip(artifacts, scene_ids):
+            clip_id_to_artifact_paths.setdefault(scene_id, []).append(path)
 
         duplicates = {
             clip_id: paths

@@ -428,9 +428,8 @@ class ClipAffineDispatchConfig:
 
     # When True, the scheduler routes renderer jobs to GPUs that already
     # have the requested clip cached, avoiding cold-load penalties.  Requires
-    # an NRE build with the get_loaded_scenes RPC (renderer=internal_nre;
-    # public NRE drops don't have it yet).  The remaining settings in this
-    # section only apply when enabled.
+    # a NuRec renderer that implements the get_loaded_scenes RPC. The
+    # remaining settings in this section only apply when enabled.
     enabled: bool = False
 
     # Interval in seconds for periodically re-syncing the renderer pool's
@@ -464,6 +463,13 @@ class UserSimulatorConfig:
     # 1 = inline mode, all in one process, good for debugging
     # >1 = multi-worker mode with subprocess-based parallelism
     nr_workers: int = MISSING
+
+    # Evaluation processes shared by all workers of this runtime. A rollout uses one only to
+    # score its result at the end (about 1 CPU-second), so a few serve many rollouts; a
+    # rollout waits when all are busy. Each process keeps the evaluation stack loaded, which
+    # in a fuse-overlayfs container costs ~200 of the container's open files. null starts
+    # one per consumer of every worker.
+    eval_processes: int | None = None
 
     # Number of times to retry a rollout after a failed attempt.
     max_rollout_retries: int = 2

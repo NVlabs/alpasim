@@ -1,0 +1,47 @@
+# @package _global_
+# One 8× H100 node. AlpaGym evaluation with an external driver and 400 ms replans.
+# Start two generators on each GPU 2–7 and six Ludus processes on each GPU 0–1.
+# Place one policy worker on each GPU 0–1. Admit six rollouts per policy worker.
+
+defaults:
+  - /chunking: cosmos3_sim_auto
+  - _self_
+
+wizard:
+  external_services:
+    renderer:
+      - 127.0.0.1:16150
+      - 127.0.0.1:16152
+      - 127.0.0.1:16154
+      - 127.0.0.1:16156
+      - 127.0.0.1:16158
+      - 127.0.0.1:16160
+      - 127.0.0.1:16162
+      - 127.0.0.1:16164
+      - 127.0.0.1:16166
+      - 127.0.0.1:16168
+      - 127.0.0.1:16170
+      - 127.0.0.1:16172
+  run_sim_services: [physics, controller, runtime]
+
+eval:
+  num_processes: 16
+
+services:
+  physics:
+    replicas_per_container: 1
+    gpus: [0, 1]
+  controller:
+    replicas_per_container: 8
+    gpus: null
+
+runtime:
+  nr_workers: 12
+  clip_affine_dispatch:
+    enabled: false
+  endpoints:
+    controller:
+      n_concurrent_rollouts: 4
+    physics:
+      n_concurrent_rollouts: 8
+      skip: false

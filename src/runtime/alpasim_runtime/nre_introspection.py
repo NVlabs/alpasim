@@ -16,6 +16,7 @@ import time
 from alpasim_grpc.v0.common_pb2 import Empty
 from alpasim_grpc.v0.sensorsim_pb2 import AvailableCamerasRequest, LoadedScenesReturn
 from alpasim_grpc.v0.sensorsim_pb2_grpc import SensorsimServiceStub
+from alpasim_utils.scene_artifact_headers import scene_artifact_metadata
 
 import grpc
 import grpc.aio
@@ -90,7 +91,7 @@ async def get_loaded_clips(
         await channel.close()
 
 
-async def prefetch_clip(address: str, clip_id: str) -> None:
+async def prefetch_clip(address: str, clip_id: str, artifact_path: str) -> None:
     """Load one clip into NRE's reusable backend cache without rendering."""
     channel = grpc.aio.insecure_channel(address)
     started = time.monotonic()
@@ -157,6 +158,8 @@ async def prefetch_clip(address: str, clip_id: str) -> None:
             AvailableCamerasRequest(scene_id=clip_id),
             timeout=_CLIP_PREFETCH_TIMEOUT_S,
             wait_for_ready=True,
+            # NRE registers the clip from this path on first use.
+            metadata=scene_artifact_metadata(clip_id, artifact_path),
         )
         after = await _query_loaded_clip_state(stub, address)
         after_count = (

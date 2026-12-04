@@ -19,6 +19,7 @@ from alpasim_utils.types import ClipDataSource, Scene
 from alpasim_wizard.configuration import ConfigurationManager
 from alpasim_wizard.context import TelemetryPorts, WizardContext
 from alpasim_wizard.deployment.docker_compose import DockerComposeDeployment
+from alpasim_wizard.deployment.slurm import SlurmDeployment
 from alpasim_wizard.scenes.materialization import SceneMaterialization, SceneRejection
 from alpasim_wizard.schema import (
     ContainerConfig,
@@ -32,6 +33,7 @@ from alpasim_wizard.schema import (
 from alpasim_wizard.services import build_container_set
 from alpasim_wizard.setup_omegaconf import validate_config
 from alpasim_wizard.telemetry import prometheus
+from alpasim_wizard.wizard import AlpasimWizard
 from omegaconf import OmegaConf
 
 
@@ -184,7 +186,7 @@ def test_service_gpu_subset_keeps_full_allocation_for_uuid_discovery(
     "pool, service, error",
     [
         ([3], [0], RuntimeError),
-        ([2], [1], IndexError),
+        ([2], [1], ValueError),
         ([-1], [0], RuntimeError),
         ([2], [-1], ValueError),
     ],
@@ -203,6 +205,24 @@ def test_service_gpu_subset_rejects_slots_outside_the_pool(
 
     with pytest.raises(error):
         build_container_set(context, "uuid")
+
+
+def test_host_with_fewer_gpu_slots_runs_only_their_containers(tmp_path: Path) -> None:
+    """A topology names the slots of a full node; a host that shares its GPUs has fewer."""
+    cfg = _cfg(tmp_path)
+    cfg.wizard.gpu_slots = [2, 3]
+    cfg.services.renderer.gpus = [0, 1, 2, 3, 0, 1, 2, 3]
+    cfg.services.physics.gpus = [1, 3]
+    context = _context(cfg)
+    context.gpu_allocation = (0, 1, 2, 3)
+
+    containers = build_container_set(context, "uuid")
+
+    gpus = {
+        name: [container.gpu for container in containers.sim if container.name == name]
+        for name in ("renderer", "physics")
+    }
+    assert gpus == {"renderer": [2, 3, 2, 3], "physics": [3]}
 
 
 def test_service_gpu_subset_rejects_duplicate_pool_slots(tmp_path: Path) -> None:
@@ -253,6 +273,38 @@ def test_slurm_disables_container_process_exporter(
     container_set = build_container_set(_context(cfg), "uuid")
 
     assert "ALPASIM_PROCESS_EXPORTER_MODE=host" in container_set.prometheus.environments
+
+
+def test_wizard_reuses_live_service_ports_for_compose_preview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _cfg(tmp_path, run_sim_services=["driver", "runtime"])
+    cfg.wizard.run_method = RunMethod.SLURM
+    cfg.wizard.driver_code_hash = None
+    context = _context(cfg)
+    live = []
+
+    def save_live_set(_manager, container_set, _context):
+        live.append(container_set)
+
+    monkeypatch.setattr(SlurmDeployment, "deploy_all_services", lambda _: None)
+    monkeypatch.setattr(ConfigurationManager, "generate_all", save_live_set)
+    AlpasimWizard(context).cast()
+
+    compose = yaml.safe_load((tmp_path / "docker-compose.yaml").read_text())
+    runtime = live[0].runtime
+    assert runtime is not None
+    address = runtime.service_instances[0].address
+    assert address is not None and address.host == "0.0.0.0"
+    assert (
+        compose["services"]["runtime-0"]["ports"][-1]
+        == f"{address.port}:{address.port}"
+    )
+    driver = live[0].sim[0].service_instances[0]
+    assert f"--port={driver.port}" in "".join(
+        compose["services"]["driver-0"]["command"]
+    )
+    assert next(context.port_assigner) == 6108
 
 
 def test_external_services_are_marked_unmanaged_in_network_config(

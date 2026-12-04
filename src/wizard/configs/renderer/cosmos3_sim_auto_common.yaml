@@ -1,0 +1,11 @@
+# @package _global_
+runtime:
+  endpoints:
+    renderer:
+      n_concurrent_rollouts: 1
+      skip: false
+  renderer:
+    kind: video_model
+  simulation_config:
+    planner_delay_us: 0
+    assert_zero_decision_delay: true

@@ -13,16 +13,17 @@ git lfs pull --include="data/nav/**"
 
 | Directory | Navigation | Scenes covered |
 | --- | --- | --- |
-| `v5_anonymized/` | V5, anonymized | the 875 scenes of `public_2601_eval_filtered` |
+| `v5_anonymized/` | V5, anonymized | every scene of the public suites in `data/scenes/scene_suites` (2,369 clips) |
 
-Scenes without a route index fail as invalid scenes, so a run with this navigation is
-limited to the scenes listed above.
+Scenes without a route index fail as invalid scenes.
 
 ## Format
 
 Each directory holds one or more `route_indices*.json` files mapping bare clip IDs
-(without `clipgt-`) to route indices; `v5_anonymized/route_indices.json` holds all of its clips. A clip
-listed in more than one file must have the same route index in each. One clip's entry:
+(without `clipgt-`) to route indices. A clip listed in more than one file must have the
+same route index in each. A prefix shard `route_indices_<xx>.json`, where `<xx>` is two
+lowercase hex characters, holds only clips whose bare IDs start with `<xx>`, and is read
+only for runs with such clips. One clip's entry:
 
 ```json
 {
@@ -63,4 +64,9 @@ including past the end of the recording.
   optionally followed by `onto` and a generic road type, e.g. Street, Avenue or Road.
   - Street names and road references are not included.
   - Every text comes from this closed vocabulary.
-- **Size:** 1,438 maneuvers over the 875 clips, using 85 distinct texts.
+- **Size:** 4,526 maneuvers over 2,369 clips, using 208 distinct texts, in 256 shards.
+
+## Evaluation coverage
+
+`v5_anonymized/` provides anonymized V5 navigation data for all 875 clips in
+`public_2601_eval_filtered`.

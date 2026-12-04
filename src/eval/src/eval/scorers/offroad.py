@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025-2026 NVIDIA Corporation
 
-from typing import Literal
-
 import numpy as np
 import shapely
 import shapely.geometry
 import shapely.ops
 from alpasim_utils import geometry
-from matplotlib import pyplot as plt
-from shapely import plotting as shapely_plotting
 from shapely.geometry.base import BaseGeometry
-from trajdata.maps import vec_map_elements
+from trajdata.maps import VectorMap, vec_map_elements
 
-from eval.data import AggregationType, MetricReturn, SimulationResult
+from eval.data import ActorPolygons, AggregationType, MetricReturn, SimulationResult
+from eval.map_source import map_source_for
+from eval.schema import EvalConfig
 from eval.scorers.base import Scorer
 
 
@@ -89,7 +87,7 @@ ROAD_EDGE_QUERY_DIST_M = 10.0
 
 
 def _closest_road_edge_distance_2d(
-    simulation_result: SimulationResult,
+    vec_map: VectorMap,
     ego_xyzh: np.ndarray,
     ego_polygon: BaseGeometry,
 ) -> float:
@@ -104,9 +102,7 @@ def _closest_road_edge_distance_2d(
     closest_distance = float("inf")
     closest_3d = float("inf")
     closest_points: np.ndarray | None = None
-    for road_edge in simulation_result.vec_map.get_road_edges_within(
-        ego_xyz, ROAD_EDGE_QUERY_DIST_M
-    ):
+    for road_edge in vec_map.get_road_edges_within(ego_xyz, ROAD_EDGE_QUERY_DIST_M):
         points = np.asarray(road_edge.polyline.points)
         nearest_vertex = int(
             np.argmin(np.linalg.norm(points[..., :2] - ego_xy, axis=-1))
@@ -132,33 +128,32 @@ def _closest_road_edge_distance_2d(
 
 
 def _has_map_element_kdtree(
-    simulation_result: SimulationResult,
+    vec_map: VectorMap,
     elem_type: vec_map_elements.MapElementType,
 ) -> bool:
-    search_kdtrees = getattr(simulation_result.vec_map, "search_kdtrees", None)
+    search_kdtrees = getattr(vec_map, "search_kdtrees", None)
     return search_kdtrees is not None and elem_type in search_kdtrees
 
 
 def _compute_off_lane(
-    simulation_result: SimulationResult,
+    vec_map: VectorMap,
+    actor_polygons: ActorPolygons,
     ts: int,
-    ego_pose: geometry.Pose | None = None,
+    ego_pose: geometry.Pose,
 ) -> dict[
     str,
     float | list[vec_map_elements.RoadLane] | list[shapely.LineString] | list[float],
 ]:
-    if ego_pose is None:
-        ego_pose = simulation_result.actor_trajectories["EGO"].interpolate_pose(ts)
     ego_xyzh = np.array([*ego_pose.vec3, ego_pose.yaw()])
 
-    possible_current_lanes = simulation_result.vec_map.get_current_lane(
-        ego_xyzh, max_dist=6, max_heading_error=2 * np.pi
+    possible_current_lanes = (
+        vec_map.get_current_lane(ego_xyzh, max_dist=6, max_heading_error=2 * np.pi)
+        if vec_map.lanes
+        else []
     )
 
-    ego_polygon = simulation_result.actor_polygons.get_polygon_for_agent_at_time(
-        "EGO", ts
-    )
-    ego_yaw = simulation_result.actor_polygons.get_yaw_for_agent_at_time("EGO", ts)
+    ego_polygon = actor_polygons.get_polygon_for_agent_at_time("EGO", ts)
+    ego_yaw = actor_polygons.get_yaw_for_agent_at_time("EGO", ts)
 
     curr_lanes_containing_centroid = [
         lane
@@ -199,6 +194,38 @@ def _compute_off_lane(
     }
 
 
+def _is_offroad(
+    vec_map: VectorMap,
+    ego_xyzh: np.ndarray,
+    ego_polygon: BaseGeometry,
+    *,
+    possible_lanes: list[vec_map_elements.RoadLane],
+    current_lanes_containing_polygon: list[vec_map_elements.RoadLane],
+    lane_union: BaseGeometry | None,
+    cushion_m: float = 0.0,
+) -> bool:
+    """Classify one ego pose with the lane-containment and road-edge contact rule.
+
+    The executed drive and the candidate scorer share this rule. ``cushion_m`` (candidate
+    labels only) makes it stricter: a footprint closer than this to the road edge is
+    off-road, and the lane union has to contain the footprint grown by the cushion, not
+    the footprint alone.
+    """
+    if current_lanes_containing_polygon:
+        return False
+    cushioned = ego_polygon.buffer(cushion_m) if cushion_m > 0.0 else ego_polygon
+    if (
+        lane_union is not None
+        and len(possible_lanes) > 1
+        and lane_union.contains(cushioned)
+    ):
+        return False
+    if not _has_map_element_kdtree(vec_map, vec_map_elements.MapElementType.ROAD_EDGE):
+        return False
+    distance = _closest_road_edge_distance_2d(vec_map, ego_xyzh, ego_polygon)
+    return distance < max(1e-3, cushion_m)
+
+
 class OffRoadScorer(Scorer):
     """Road-based metrics.
 
@@ -213,129 +240,92 @@ class OffRoadScorer(Scorer):
         NOTE: Not a very useful metric, lots of false positives, e.g. on
         intersections.
 
+    The map for each pose comes from ``eval.map_source``, chosen once per rollout:
+    the static map, or the selected online-map snapshot (which also adds
+    ``online_map_*`` selection diagnostics).
     """
 
+    def __init__(self, cfg: EvalConfig) -> None:
+        super().__init__(cfg)
+        self.required = cfg.online_map.directory is not None
+
     def calculate(self, simulation_result: SimulationResult) -> list[MetricReturn]:
-        offroad = []
-        wrong_lane = []
-        lane_boundary_dist = []
-
-        ego_traj = simulation_result.actor_trajectories["EGO"]
-        ego_poses = ego_traj.interpolate_poses_list(
-            np.asarray(simulation_result.timestamps_us, dtype=np.uint64)
+        """Score every pose with the same geometry rules, whatever the map source."""
+        source = map_source_for(simulation_result, self.cfg.online_map)
+        if source is None:
+            raise ValueError("Offroad scoring needs a static or online map")
+        timestamps = list(simulation_result.timestamps_us)
+        offroad, wrong_lane, lane_boundary_dist = [], [], []
+        valid, lane_valid = [], []
+        ego_poses = simulation_result.actor_trajectories["EGO"].interpolate_poses_list(
+            np.asarray(timestamps, dtype=np.uint64)
         )
+        for ts, ego_pose in zip(timestamps, ego_poses, strict=True):
+            vec_map = source.map_at(int(ts), ego_pose)
+            if vec_map is None:
+                offroad.append(float("nan"))
+                wrong_lane.append(float("nan"))
+                lane_boundary_dist.append(float("nan"))
+                valid.append(False)
+                lane_valid.append(False)
+                continue
 
-        for ts, ego_pose in zip(
-            simulation_result.timestamps_us, ego_poses, strict=True
-        ):
-            res = _compute_off_lane(simulation_result, ts, ego_pose=ego_pose)
+            res = _compute_off_lane(
+                vec_map, simulation_result.actor_polygons, ts, ego_pose
+            )
             ego_polygon = res["ego_polygon"]
             possible_lanes = res["possible_current_lanes"]
-
+            lane_union = shapely.ops.unary_union(
+                [_get_lane_polygon(lane) for lane in possible_lanes]
+            )
+            has_lanes = bool(vec_map.lanes)
+            offroad.append(
+                _is_offroad(
+                    vec_map,
+                    res["ego_xyzh"],
+                    ego_polygon,
+                    possible_lanes=possible_lanes,
+                    current_lanes_containing_polygon=res[
+                        "curr_lanes_containing_polygon"
+                    ],
+                    lane_union=lane_union,
+                )
+            )
             wrong_lane.append(
-                # Heuristic value taken from Yulong's implementation
-                any(np.abs(res["rel_ego_yaw_to_center_line"]) > np.pi * 2 / 3)
+                bool(np.any(np.abs(res["rel_ego_yaw_to_center_line"]) > np.pi * 2 / 3))
+                if has_lanes
+                else float("nan")
             )
-
-            # Lane boundary distance: 0.0 when off-road, positive gap when on-road.
-            lane_union = (
-                shapely.ops.unary_union(
-                    [_get_lane_polygon(lane) for lane in possible_lanes]
-                )
-                if possible_lanes
-                else None
+            lane_boundary_dist.append(
+                ego_polygon.distance(lane_union.boundary)
+                if lane_union.contains(ego_polygon)
+                else (0.0 if has_lanes else float("nan"))
             )
-            if lane_union is not None and lane_union.contains(ego_polygon):
-                lane_boundary_dist.append(ego_polygon.distance(lane_union.boundary))
-            else:
-                lane_boundary_dist.append(0.0)
+            valid.append(True)
+            lane_valid.append(has_lanes)
 
-            # Check if we're on at least one lane fully containing the ego polygon
-            if len(res["curr_lanes_containing_polygon"]) > 0:
-                offroad.append(False)
-                continue
-
-            # When straddling two adjacent lanes (e.g. during a lane change
-            # across a dashed line), no single lane fully contains the ego
-            # polygon.  Check whether the union of all nearby lane polygons
-            # covers it instead (see GitHub issue #61).
-            if (
-                lane_union is not None
-                and len(possible_lanes) > 1
-                and lane_union.contains(ego_polygon)
-            ):
-                offroad.append(False)
-                continue
-
-            if not _has_map_element_kdtree(
-                simulation_result, vec_map_elements.MapElementType.ROAD_EDGE
-            ):
-                offroad.append(False)
-            else:
-                # Check if we're too close to the road edge. This will still miss
-                # offroad cases when we're far outside the road - but then either
-                # we started offroad or we had to go offroad at some point.
-                # Only edges at the ego's own elevation count; see
-                # _closest_road_edge_distance_2d.
-                distance = _closest_road_edge_distance_2d(
-                    simulation_result, res["ego_xyzh"], ego_polygon
-                )
-                offroad.append(distance < 1e-3)
         return [
             MetricReturn(
                 name="offroad",
                 values=offroad,
-                valid=[True] * len(offroad),
-                timestamps_us=list(simulation_result.timestamps_us),
+                valid=valid,
+                timestamps_us=timestamps,
                 time_aggregation=AggregationType.MAX,
+                invalid_is_unknown=True,
             ),
             MetricReturn(
                 name="wrong_lane",
                 values=wrong_lane,
-                valid=[True] * len(wrong_lane),
-                timestamps_us=list(simulation_result.timestamps_us),
+                valid=lane_valid,
+                timestamps_us=timestamps,
                 time_aggregation=AggregationType.MAX,
             ),
             MetricReturn(
                 name="min_distance_to_lane_boundary_m",
                 values=lane_boundary_dist,
-                valid=[True] * len(lane_boundary_dist),
-                timestamps_us=list(simulation_result.timestamps_us),
+                valid=lane_valid,
+                timestamps_us=timestamps,
                 time_aggregation=AggregationType.MIN,
             ),
+            *source.diagnostics(timestamps),
         ]
-
-    def debug_plot(
-        self,
-        simulation_result: SimulationResult,
-        ts: int,
-        lanes_to_plot: Literal[
-            "possible_current_lanes",
-            "curr_lanes_containing_centroid",
-            "curr_lanes_containing_polygon",
-        ] = "possible_current_lanes",
-    ) -> None:
-        res = _compute_off_lane(simulation_result, ts)
-        _, ax = plt.subplots()
-        ax.set_aspect("equal")
-        cm = plt.cm.tab10 if len(res[lanes_to_plot]) <= 10 else plt.cm.tab20
-        for lane, color in zip(res[lanes_to_plot], cm.colors):
-            # Generate a random color for each lane
-            shapely_plotting.plot_polygon(_get_lane_polygon(lane), ax=ax, color=color)
-        shapely_plotting.plot_polygon(res["ego_polygon"], ax=ax, color="black")
-
-        # Draw arrow from ego centroid in direction of yaw
-        arrow_length = 1.0
-        dx = arrow_length * np.cos(res["ego_yaw"])
-        dy = arrow_length * np.sin(res["ego_yaw"])
-        ego_center = res["ego_polygon"].centroid
-        ax.arrow(
-            ego_center.x,
-            ego_center.y,
-            dx,
-            dy,
-            head_width=1,
-            head_length=1,
-            fc="k",
-            ec="k",
-        )

@@ -156,3 +156,24 @@ def test_step_without_future_plan_is_invalid() -> None:
 
     assert metric.valid == [False]
     assert np.isnan(metric.aggregate())
+
+
+def test_plan_collision_uses_interpolated_agent_height() -> None:
+    plan = _trajectory([0, 1_000_000], [(0.0, 0.0), (20.0, 0.0)])
+    agent_timestamps = np.array([0, 2_000_000], dtype=np.uint64)
+    rotations = np.array([_IDENTITY_QUAT] * 2)
+
+    def score(z_start: float, z_end: float) -> bool:
+        agent = RenderableTrajectory(
+            agent_timestamps,
+            np.array([[20, 0, z_start], [20, 0, z_end]]),
+            rotations,
+            _raabb(),
+        )
+        sim_result = _sim_result([_driver_response(0, plan)], {"agent": agent})
+        [metric] = _scorer(horizon_s=1.0).calculate(sim_result)
+        assert metric.valid == [True]
+        return metric.values[0]
+
+    assert not score(10, 14)
+    assert score(2, -2)

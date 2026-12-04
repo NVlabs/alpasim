@@ -3,14 +3,39 @@
 
 from __future__ import annotations
 
+import errno
+import os
+import socket
+import sys
 from pathlib import Path
 
 import pytest
 from alpasim_wizard.telemetry.slurm_process_exporter import (
     collect_processes,
     discover_pids,
+    main,
     render_metrics,
 )
+
+
+def test_bind_error_identifies_port_job_and_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with socket.socket() as occupied:
+        occupied.bind(("0.0.0.0", 0))
+        port = occupied.getsockname()[1]
+        monkeypatch.setattr(
+            sys, "argv", ["process-exporter", "--job-id=388246", f"--port={port}"]
+        )
+
+        with pytest.raises(OSError) as exc_info:
+            main()
+
+    error = exc_info.value
+    assert error.errno == errno.EADDRINUSE
+    assert f"TCP port {port}" in str(error)
+    assert "Slurm job 388246" in str(error)
+    assert f"pid {os.getpid()}" in str(error)
 
 
 def _write_proc(
@@ -131,9 +156,7 @@ def test_render_metrics_omits_unobserved_groups(tmp_path: Path) -> None:
     _write_proc(
         tmp_path,
         "101",
-        cmdline=(
-            "uv run physics_server --port=6116 --artifact-glob=/mnt/nre-data/**/*.usdz"
-        ),
+        cmdline="uv run physics_server --port=6116 --use-ground-mesh=true",
         utime=100,
         stime=50,
         resident_pages=10,

@@ -34,7 +34,6 @@ services:
       - "--config-path=/mnt/log_dir"
       - "--config-name=trafficsim-config.yaml"
       - "server.port={port}"
-      - "catk.loader.usdz_folder=/mnt/nre-data/{sceneset}"
 
 trafficsim:
   hydra:
@@ -50,7 +49,6 @@ trafficsim:
     predict_static: false
     min_valid_history_steps: 5
     loader:
-      usdz_folder: /mnt/nre-data
       time_step: 0.1
       num_history_steps: 16
       prediction_steps: 15

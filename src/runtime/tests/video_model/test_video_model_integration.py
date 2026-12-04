@@ -26,6 +26,7 @@ import json
 import math
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -63,7 +64,9 @@ from alpasim_runtime.config import (
     PoseConfig,
     VideoModelConfig,
 )
+from alpasim_runtime.errors import InvalidSceneError
 from alpasim_runtime.services.service_base import SessionInfo
+from alpasim_runtime.services.session_configs import RendererSessionConfig
 from alpasim_runtime.services.video_model_service import VideoModelService
 from alpasim_runtime.types import Clock, RuntimeCamera
 from alpasim_runtime.video_model.usdz_calibration import parse_cameras_from_usdz
@@ -74,6 +77,7 @@ from alpasim_runtime.video_model.utils import (
 )
 from alpasim_utils import geometry
 from alpasim_utils.scenario import AABB
+from PIL import Image as PILImage
 
 import grpc
 import grpc.aio
@@ -207,9 +211,14 @@ def test_parse_cameras_from_usdz_extracts_intrinsics_and_extrinsics(
     assert front.intrinsics.shutter_type == sensorsim_pb2.ShutterType.GLOBAL
     assert front.intrinsics.HasField("ftheta_param")
     ft = front.intrinsics.ftheta_param
-    # Preserve only the canonical polynomial direction from the parquet.
+    # Both directions must describe the same rays for projection consumers.
     assert len(ft.pixeldist_to_angle_poly) > 0
-    assert len(ft.angle_to_pixeldist_poly) == 0
+    radii = np.linspace(0, 900, 100)
+    angles = np.polynomial.polynomial.polyval(radii, ft.pixeldist_to_angle_poly)
+    projected_radii = np.polynomial.polynomial.polyval(
+        angles, ft.angle_to_pixeldist_poly
+    )
+    np.testing.assert_allclose(projected_radii, radii, atol=0.1)
     # Extrinsics: translation comes from nominalSensor2Rig_FLU (no corrections).
     front_t = front.rig_to_camera.vec3
     assert math.isclose(float(front_t[0]), 2.1, abs_tol=1e-4)
@@ -245,6 +254,31 @@ def test_parse_cameras_from_usdz_skips_non_ftheta_and_non_camera(
     assert list(cameras.keys()) == ["camera_front_wide_120fov"]
 
 
+def test_inverse_ftheta_polynomial_covers_wide_angle_rays(tmp_path: Path) -> None:
+    """Keep projection error subpixel across a public 200-degree calibration."""
+    usdz = _build_synthetic_usdz(
+        tmp_path / "wide-angle.usdz",
+        scene_id="clipgt-x",
+        sensors=[
+            _make_ftheta_sensor(
+                name="camera:right:fisheye:200fov",
+                width=1920,
+                height=1536,
+                polynomial="0 0.002047508155866202 -1.977574539127997e-08 "
+                "-6.854405655118901e-10 7.423696529185856e-13 -3.09924842238626e-16",
+            )
+        ],
+    )
+    camera = parse_cameras_from_usdz(usdz)["camera_right_fisheye_200fov"]
+    intrinsics = camera.intrinsics.ftheta_param
+    radii = np.linspace(0, np.hypot(960, 768), 2000)
+    angles = np.polynomial.polynomial.polyval(radii, intrinsics.pixeldist_to_angle_poly)
+    projected = np.polynomial.polynomial.polyval(
+        angles, intrinsics.angle_to_pixeldist_poly
+    )
+    np.testing.assert_allclose(projected, radii, atol=0.25, rtol=0)
+
+
 def test_parse_cameras_from_usdz_missing_calibration_raises(tmp_path: Path) -> None:
     """USDZ without clipgt/calibration_estimate.parquet -> FileNotFoundError."""
     bad = tmp_path / "no_calib.usdz"
@@ -275,17 +309,22 @@ def test_extract_first_frames_from_timestamped_frames_directory(
         },
     )
 
-    generic, per_camera = extract_first_frames(usdz)
-    assert generic is None
+    per_camera = extract_first_frames(usdz, {"camera_front_wide_120fov": 200_000})
     # Colon-separated camera IDs are normalized to underscore form.
     assert per_camera["camera_front_wide_120fov"] == (front_bytes, "JPEG")
-    assert per_camera["camera_cross_left_120fov"] == (left_bytes, "JPEG")
+    assert "camera_cross_left_120fov" not in per_camera
+    assert extract_first_frames(usdz, {"camera_cross_left_120fov": 300_000})[
+        "camera_cross_left_120fov"
+    ] == (
+        left_bytes,
+        "JPEG",
+    )
 
 
-def test_extract_first_frames_prefers_earliest_timestamp(
+def test_extract_first_frames_selects_requested_timestamp(
     tmp_path: Path,
 ) -> None:
-    """Multiple JPEG timestamps are allowed; the earliest one wins."""
+    """Select the requested seed even when an earlier JPEG is present."""
     later_bytes = b"\xff\xd8\xffLATER_BYTES"
     earliest_bytes = b"\xff\xd8\xffEARLIEST_BYTES"
     usdz = _build_synthetic_usdz(
@@ -298,9 +337,9 @@ def test_extract_first_frames_prefers_earliest_timestamp(
         },
     )
 
-    _generic, per_camera = extract_first_frames(usdz)
+    per_camera = extract_first_frames(usdz, {"camera_front_wide_120fov": 300_000})
 
-    assert per_camera["camera_front_wide_120fov"] == (earliest_bytes, "JPEG")
+    assert per_camera["camera_front_wide_120fov"] == (later_bytes, "JPEG")
 
 
 def test_extract_first_frames_rejects_non_jpeg_frame(
@@ -317,7 +356,7 @@ def test_extract_first_frames_rejects_non_jpeg_frame(
     )
 
     with pytest.raises(ValueError, match="Unsupported first-frame image path"):
-        extract_first_frames(usdz)
+        extract_first_frames(usdz, {"camera_front_wide_120fov": 200_000})
 
 
 def test_extract_first_frames_rejects_duplicate_camera_timestamp(
@@ -334,7 +373,7 @@ def test_extract_first_frames_rejects_duplicate_camera_timestamp(
         zf.writestr("frames/camera_front_wide_120fov/200000.jpeg", b"\xff\xd8\xffB")
 
     with pytest.raises(ValueError, match="Duplicate first-frame image"):
-        extract_first_frames(usdz)
+        extract_first_frames(usdz, {"camera_front_wide_120fov": 200_000})
 
 
 def test_extract_hdmap_for_video_model_renames_clipgt_entries(tmp_path: Path) -> None:
@@ -516,6 +555,12 @@ def test_apply_override_resolution_only() -> None:
         resolution_w=800,
         shutter_type=sensorsim_pb2.ShutterType.GLOBAL,
     )
+    intrinsics = base_intrinsics.ftheta_param
+    intrinsics.principal_point_x = 400
+    intrinsics.principal_point_y = 300
+    intrinsics.reference_poly = sensorsim_pb2.FthetaCameraParam.PIXELDIST_TO_ANGLE
+    intrinsics.pixeldist_to_angle_poly.extend([0, 0.002])
+    intrinsics.angle_to_pixeldist_poly.extend([0, 500])
 
     base = CameraDefinition(
         logical_id="cam",
@@ -535,6 +580,18 @@ def test_apply_override_resolution_only() -> None:
     assert out.intrinsics.resolution_h == 900
     assert out.intrinsics.resolution_w == 1600
     assert out.intrinsics.shutter_type == sensorsim_pb2.ShutterType.GLOBAL
+    resized = out.intrinsics.ftheta_param
+    theta = 0.3
+    radial = np.polynomial.polynomial.polyval(theta, resized.angle_to_pixeldist_poly)
+    # Vertical resize is 1.5x and horizontal resize is 2x.
+    assert (
+        resized.principal_point_x + resized.linear_cde.linear_c * radial
+        == pytest.approx(1100)
+    )
+    assert resized.principal_point_y + radial == pytest.approx(675)
+    assert np.polynomial.polynomial.polyval(
+        radial, resized.pixeldist_to_angle_poly
+    ) == pytest.approx(theta)
     assert math.isclose(float(out.rig_to_camera.vec3[0]), 1.0, abs_tol=1e-4)
     assert math.isclose(float(out.rig_to_camera.vec3[1]), 2.0, abs_tol=1e-4)
     assert math.isclose(float(out.rig_to_camera.vec3[2]), 3.0, abs_tol=1e-4)
@@ -548,13 +605,23 @@ def test_apply_override_resolution_only() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _runtime_camera(logical_id: str, hw: tuple[int, int] = (1208, 1920)):
-    """Build a minimal RuntimeCamera (Clock fields are unused by camera-spec build)."""
+def _runtime_camera(
+    logical_id: str,
+    hw: tuple[int, int] = (1208, 1920),
+    *,
+    seed_timestamp_us: int = 200_000,
+):
+    """Build a runtime camera with its first exposure ending at the seed timestamp."""
 
     return RuntimeCamera(
         logical_id=logical_id,
         render_resolution_hw=hw,
-        clock=Clock(interval_us=33_333, duration_us=10_000_000),
+        clock=Clock(
+            interval_us=33_333,
+            duration_us=10_000,
+            start_us=seed_timestamp_us - 10_000,
+            first_end_us=seed_timestamp_us,
+        ),
     )
 
 
@@ -594,6 +661,8 @@ def test_build_camera_specs_and_initial_frames_uses_real_ftheta_and_shutter(
         camera_catalog=catalog,
         clip_id="clipgt-x",
         usdz_path=str(usdz),
+        recorded_timestamps_us={"camera_front_wide_120fov": [200_000]},
+        frame_interval_us=33_333,
     )
 
     assert len(specs) == 1
@@ -613,11 +682,23 @@ def test_build_camera_specs_and_initial_frames_uses_real_ftheta_and_shutter(
     assert fmt == ImageFormat.JPEG
 
 
-def test_build_camera_specs_and_initial_frames_uses_timestamped_frames(
+@pytest.mark.parametrize("has_matching_frame", [True, False])
+@pytest.mark.asyncio
+async def test_video_session_uses_seed_at_render_timestamp(
     tmp_path: Path,
+    has_matching_frame: bool,
+    grpc_world_model,
 ) -> None:
-    """Video model session init can use frames created by add_first_frames_to_usdz."""
-    jpeg_bytes = b"\xff\xd8\xffFRAMEBYTES"
+    """Send the matching offset seed over gRPC, or fail before remote startup."""
+    servicer, address = grpc_world_model
+    encoded = io.BytesIO()
+    PILImage.new("RGB", (32, 20), color="green").save(encoded, format="JPEG")
+    jpeg_bytes = encoded.getvalue()
+    encoded = io.BytesIO()
+    PILImage.new("RGB", (32, 20), color="red").save(encoded, format="JPEG")
+    entries = {"frames/camera_front_wide_120fov/200000.jpeg": encoded.getvalue()}
+    if has_matching_frame:
+        entries["frames/camera_front_wide_120fov/6000000.jpeg"] = jpeg_bytes
     usdz = _build_synthetic_usdz(
         tmp_path / "scene.usdz",
         scene_id="clipgt-x",
@@ -628,25 +709,155 @@ def test_build_camera_specs_and_initial_frames_uses_timestamped_frames(
                 height=1208,
             )
         ],
-        frame_archive_entries={
-            "frames/camera_front_wide_120fov/200000.jpeg": jpeg_bytes,
-        },
+        frame_archive_entries=entries,
     )
 
     catalog = CameraCatalog(
         [CameraDefinitionConfig(logical_id="camera_front_wide_120fov")]
     )
-    service = _make_service(camera_catalog=catalog)
-    service._register_clip_cameras(clip_id="clipgt-x", usdz_path=str(usdz))
-
-    _specs, _rig_to_camera, frames = build_camera_specs_and_initial_frames(
-        runtime_cameras=[_runtime_camera("camera_front_wide_120fov")],
-        camera_catalog=catalog,
-        clip_id="clipgt-x",
-        usdz_path=str(usdz),
+    service = VideoModelService(address, VideoModelConfig(), camera_catalog=catalog)
+    session_config = RendererSessionConfig(
+        data_source=SimpleNamespace(
+            scene_id="clipgt-x",
+            source=str(usdz),
+            rig=SimpleNamespace(
+                camera_ids=[
+                    SimpleNamespace(
+                        logical_name="camera_front_wide_120fov", unique_id="front"
+                    )
+                ],
+                camera_frame_timestamps_us={"front": [200_000, 6_000_000]},
+            ),
+        ),
+        runtime_cameras=[
+            _runtime_camera("camera_front_wide_120fov", seed_timestamp_us=6_000_000)
+        ],
+        gt_ego_trajectory=geometry.Trajectory.from_poses(
+            np.array([5_000_000, 7_000_000], dtype=np.uint64),
+            [geometry.Pose.identity(), geometry.Pose.identity()],
+        ),
+        image_format="jpeg",
+        ego_mask_rig_config_id=None,
     )
 
-    assert frames == [(jpeg_bytes, ImageFormat.JPEG)]
+    if not has_matching_frame:
+        with pytest.raises(InvalidSceneError, match="6000000"):
+            async with service.rollout_session(
+                "rollout", MessageBroadcaster(), session_config
+            ):
+                pytest.fail("A stale seed was accepted")
+        assert servicer.start_session_request is None
+        return
+
+    async with service.rollout_session("rollout", MessageBroadcaster(), session_config):
+        request = servicer.start_session_request
+        assert request is not None
+        assert request.initial_frames[0].data == jpeg_bytes
+        with PILImage.open(io.BytesIO(request.initial_frames[0].data)) as decoded:
+            assert decoded.getpixel((0, 0))[1] > decoded.getpixel((0, 0))[0]
+
+
+@pytest.mark.parametrize(
+    "fps,skew_us,valid",
+    [
+        (30, 18, True),
+        (30, 33_333, True),
+        (30, 33_334, False),
+        (60, 16_666, True),
+        (60, 16_667, False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_video_session_accepts_recorded_seed_skew_within_one_frame(
+    tmp_path: Path, fps: int, skew_us: int, valid: bool, grpc_world_model
+) -> None:
+    """Use recorded timestamps despite synchronized clocks, bounded by model FPS."""
+    servicer, address = grpc_world_model
+    cameras = ["camera_front_wide_120fov", "camera_cross_left_120fov"]
+    usdz = _build_synthetic_usdz(
+        tmp_path / "scene.usdz",
+        scene_id="clipgt-x",
+        sensors=[_make_ftheta_sensor(name=name.replace("_", ":")) for name in cameras],
+        frame_archive_entries={
+            f"frames/{cameras[0]}/200000.jpeg": b"\xff\xd8\xffFRONT",
+            f"frames/{cameras[1]}/{200_000 + skew_us}.jpeg": b"\xff\xd8\xffLEFT",
+        },
+    )
+    catalog = CameraCatalog(
+        [CameraDefinitionConfig(logical_id=name) for name in cameras]
+    )
+    service = VideoModelService(
+        address, VideoModelConfig(fps=fps), camera_catalog=catalog
+    )
+    session_config = RendererSessionConfig(
+        data_source=SimpleNamespace(
+            scene_id="clipgt-x",
+            source=str(usdz),
+            rig=SimpleNamespace(
+                camera_ids=[
+                    SimpleNamespace(logical_name=name, unique_id=name)
+                    for name in cameras
+                ],
+                camera_frame_timestamps_us={
+                    cameras[0]: [200_000],
+                    cameras[1]: [200_000 + skew_us],
+                },
+            ),
+        ),
+        runtime_cameras=[_runtime_camera(name) for name in cameras],
+        gt_ego_trajectory=geometry.Trajectory.from_poses(
+            np.array([100_000, 300_000], dtype=np.uint64),
+            [geometry.Pose.identity(), geometry.Pose.identity()],
+        ),
+        image_format="jpeg",
+        ego_mask_rig_config_id=None,
+    )
+    if not valid:
+        with pytest.raises(InvalidSceneError, match="exceeds one frame"):
+            async with service.rollout_session(
+                "rollout", MessageBroadcaster(), session_config
+            ):
+                pytest.fail("Excessive seed skew was accepted")
+        assert servicer.start_session_request is None
+        return
+
+    async with service.rollout_session("rollout", MessageBroadcaster(), session_config):
+        request = servicer.start_session_request
+        assert request is not None
+        assert [frame.data for frame in request.initial_frames] == [
+            b"\xff\xd8\xffFRONT",
+            b"\xff\xd8\xffLEFT",
+        ]
+
+
+@pytest.mark.parametrize(
+    "recorded_timestamp_us, jpeg_timestamp_us",
+    [(200_001, 200_001), (200_001, 200_000), (200_000, 200_001), (199_999, 200_000)],
+)
+def test_seed_frames_reject_missing_anchor_or_unrecorded_image(
+    tmp_path: Path, recorded_timestamp_us: int, jpeg_timestamp_us: int
+) -> None:
+    """A tolerance between views must not admit shifted or unrecorded seeds."""
+    camera = "camera_front_wide_120fov"
+    usdz = _build_synthetic_usdz(
+        tmp_path / "scene.usdz",
+        scene_id="clipgt-x",
+        sensors=[_make_ftheta_sensor(name="camera:front:wide:120fov")],
+        frame_archive_entries={
+            f"frames/{camera}/{jpeg_timestamp_us}.jpeg": b"\xff\xd8\xffSEED"
+        },
+    )
+    catalog = CameraCatalog([CameraDefinitionConfig(logical_id=camera)])
+    _make_service(camera_catalog=catalog)._register_clip_cameras("clipgt-x", str(usdz))
+    with pytest.raises(FileNotFoundError):
+        build_camera_specs_and_initial_frames(
+            [_runtime_camera(camera)],
+            catalog,
+            "clipgt-x",
+            str(usdz),
+            recorded_timestamps_us={camera: [recorded_timestamp_us]},
+            frame_interval_us=33_333,
+        )
 
 
 # ---------------------------------------------------------------------------

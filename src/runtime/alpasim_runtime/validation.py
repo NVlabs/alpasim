@@ -20,7 +20,6 @@ from alpasim_runtime.config import (
     NetworkSimulatorConfig,
     PhysicsUpdateMode,
     RendererKind,
-    SceneConfig,
     SimulatorConfig,
     UserEndpointConfig,
 )
@@ -247,10 +246,11 @@ async def gather_versions_from_addresses(
 
 async def validate_scenarios(config: SimulatorConfig) -> None:
     """
-    Validate all scenarios before building job list.
+    Validate the scenario configuration before building the job list.
 
-    Uses lightweight probes to check scene availability without creating full pools.
-    This ensures we fail fast in the parent if any scenario is invalid.
+    No service lists scenes to probe: the renderer, physics and traffic services
+    load each clip from the artifact path the runtime sends with its requests, and
+    the runtime's data-source loader already resolved every configured clip.
     """
     simulation_config = config.user.simulation_config
 
@@ -266,90 +266,6 @@ async def validate_scenarios(config: SimulatorConfig) -> None:
         raise AssertionError(
             "Physics is disabled in simulation config but physics service is not skipped."
         )
-
-    # driver and controller return wildcard (work with any scene), no need to probe
-    services_to_probe = ["physics", "trafficsim"]
-    if config.user.renderer.kind == RendererKind.sensorsim:
-        services_to_probe.append("renderer")
-    skip_flags = {
-        "renderer": config.user.endpoints.renderer.skip,
-        "physics": config.user.endpoints.physics.skip,
-        "trafficsim": config.user.endpoints.trafficsim.skip,
-    }
-    services_to_probe = [s for s in services_to_probe if not skip_flags[s]]
-    service_endpoints = get_service_endpoints(
-        config.network,
-        services=services_to_probe,
-        renderer_kind=config.user.renderer.kind,
-    )
-
-    tasks = []
-    for svc_name, (stub_class, addresses) in service_endpoints.items():
-        if not addresses:
-            continue
-        address = addresses[0]
-        tasks.append(
-            _log_awaitable_progress(
-                _probe_clip_compatibility(
-                    svc_name,
-                    stub_class,
-                    address,
-                    config.user.scenes,
-                    timeout_s=config.user.endpoints.startup_timeout_s,
-                ),
-                label=f"Scenario validation probe for {svc_name} at {address}",
-            )
-        )
-
-    results = await asyncio.gather(*tasks)
-    error_messages = [msg for errors in results for msg in errors]
-
-    if error_messages:
-        raise AssertionError("\n".join(error_messages))
-
-
-async def _probe_clip_compatibility(
-    svc_name: str,
-    stub_class: type,
-    address: str,
-    scenes: list[SceneConfig],
-    timeout_s: int = 30,
-) -> list[str]:
-    """Probe a service address to validate clip compatibility without creating pools."""
-    incompatibilities = []
-
-    logger.info("Validating clips on %s at %s...", svc_name, address)
-    channel = grpc.aio.insecure_channel(address)
-    try:
-        stub = stub_class(channel)
-        response = await stub.get_available_scenes(
-            Empty(), wait_for_ready=True, timeout=timeout_s
-        )
-        # Existing service APIs expose clip IDs in ``scene_ids``.
-        available_clip_ids = set(response.scene_ids)
-
-        for scene in scenes:
-            if (
-                scene.source.clip_id not in available_clip_ids
-                and "*" not in available_clip_ids
-            ):
-                incompatibilities.append(
-                    f"Clip {scene.source.clip_id} not available at {address}. "
-                    f"Available: {sorted(available_clip_ids)}"
-                )
-
-        if incompatibilities:
-            logger.error(
-                "Clip validation failed on %s: %d issue(s)",
-                svc_name,
-                len(incompatibilities),
-            )
-        else:
-            logger.info("Clip validation passed on %s", svc_name)
-    finally:
-        await channel.close()
-
-    return incompatibilities
 
 
 def validate_array_job_config(array_job_dir: str | None) -> None:

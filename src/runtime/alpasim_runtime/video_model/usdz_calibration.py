@@ -3,12 +3,9 @@
 
 """Parse camera calibration from ``clipgt/calibration_estimate.parquet``.
 
-This is the canonical path from the USDZ scene's recorded calibration to a
-runtime ``CameraDefinition`` carrying real ftheta intrinsics and the actual
-sensor-mount pose.  Avoids the previous degenerate fallback in
-``VideoModelService._register_clip_cameras`` (synthesized 60deg equidistant
-FTheta + ``Pose.identity()`` rig_to_camera), which placed the camera at the
-rig origin and made the world model render the scene from ground level.
+Produces runtime camera definitions with recorded F-theta intrinsics and FLU
+sensor-mount poses. Derives the projection polynomial when the calibration
+provides only pixel distance to angle.
 
 Schema notes (kept here so future maintainers don't have to re-derive):
 
@@ -26,10 +23,6 @@ camera entry has:
 - ``correction_sensor_R_FLU``: small rotation correction in sensor frame
 - ``correction_rig_T``: small translation correction in rig frame
 
-This module is a direct port of the corresponding helper from the
-``dev/gtc-demo-human-driver`` reference branch -- the parsing logic is
-identical, only the imports were adapted to use ``sensorsim_pb2.CameraSpec``
-to match the public ``CameraDefinition.intrinsics`` type.
 """
 
 from __future__ import annotations
@@ -164,6 +157,7 @@ def _compute_corrected_pose(sensor: dict) -> Pose:
 
 
 def _build_camera_definition(name: str, sensor: dict, props: dict) -> CameraDefinition:
+    """Parse the recorded camera and complete its angle-to-pixel polynomial."""
     logical_id = _clipgt_name_to_logical_id(name)
 
     cx = float(props["cx"])
@@ -194,6 +188,21 @@ def _build_camera_definition(name: str, sensor: dict, props: dict) -> CameraDefi
             sensorsim_pb2.FthetaCameraParam.PolynomialType.PIXELDIST_TO_ANGLE
         )
         ftheta.pixeldist_to_angle_poly.extend(poly_coeffs)
+        # Fit a zero-origin inverse over the image's radial domain. Normalize
+        # the angles to condition the fit, including wide-angle cameras.
+        corners = np.array(
+            [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]
+        )
+        linear_matrix = np.array([[linear_c, linear_d], [linear_e, 1.0]])
+        offsets = np.linalg.solve(linear_matrix, (corners - [cx, cy]).T).T
+        radii = np.linspace(0, np.linalg.norm(offsets, axis=1).max(), 500)
+        angles = np.polynomial.polynomial.polyval(radii, poly_coeffs)
+        if not np.isfinite(angles).all() or np.any(np.diff(angles) <= 0):
+            raise ValueError(f"Noninvertible F-theta polynomial for {logical_id}")
+        powers = np.arange(1, 12)
+        basis = (angles[:, None] / angles[-1]) ** powers
+        inverse = np.linalg.lstsq(basis, radii, rcond=None)[0] / angles[-1] ** powers
+        ftheta.angle_to_pixeldist_poly.extend([0.0, *inverse])
     elif poly_type_str == "angle-to-pixeldistance":
         ftheta.reference_poly = (
             sensorsim_pb2.FthetaCameraParam.PolynomialType.ANGLE_TO_PIXELDIST

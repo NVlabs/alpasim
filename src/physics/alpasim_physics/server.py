@@ -6,14 +6,7 @@ import functools
 import logging
 from concurrent import futures
 
-from alpasim_grpc.v0.common_pb2 import (
-    AvailableScenesReturn,
-    Empty,
-    Pose,
-    PoseAtTime,
-    Trajectory,
-    VersionId,
-)
+from alpasim_grpc.v0.common_pb2 import Empty, Pose, PoseAtTime, Trajectory, VersionId
 from alpasim_grpc.v0.physics_pb2 import (
     PhysicsGroundIntersectionRequest,
     PhysicsGroundIntersectionReturn,
@@ -32,6 +25,7 @@ from alpasim_physics.utils import (
     scipy_to_quat,
 )
 from alpasim_utils.artifact import Artifact
+from alpasim_utils.scene_artifact_headers import artifact_path_from_metadata
 from scipy.spatial.transform import Rotation as R
 
 import grpc
@@ -42,24 +36,19 @@ logger = logging.getLogger(__name__)
 class PhysicsSimService(PhysicsServiceServicer):
     def __init__(
         self,
-        artifact_glob: str,
         cache_size: int = 2,
         use_ground_mesh: bool = False,
         visualize: bool = False,
     ) -> None:
-        self.artifacts = Artifact.discover_from_glob(
-            artifact_glob, use_ground_mesh=use_ground_mesh
-        )
-
+        # Clips register on their first request, from the artifact path the
+        # runtime sends with it, so startup does not scan the sceneset.
+        self.artifacts: dict[str, Artifact] = {}
+        self.use_ground_mesh = use_ground_mesh
         self.visualize = visualize
-        logger.info(f"Available clips: {list(self.artifacts.keys())}.")
 
         # instantiate the method here to avoid caching `self`
         @functools.lru_cache(maxsize=cache_size)
         def get_backend(clip_id: str) -> PhysicsBackend:
-            if clip_id not in self.artifacts:
-                raise KeyError(f"Clip {clip_id=} not available.")
-
             artifact = self.artifacts[clip_id]
             logger.info("Cache miss, loading clip_id=%s", artifact.scene_id)
             mesh_ply = artifact.mesh_ply
@@ -74,6 +63,24 @@ class PhysicsSimService(PhysicsServiceServicer):
 
         self.get_backend = get_backend
 
+    def _register_clip(self, clip_id: str, context: grpc.ServicerContext) -> None:
+        """Register ``clip_id`` from the artifact path in the request metadata."""
+        artifact_path = artifact_path_from_metadata(
+            context.invocation_metadata(), clip_id
+        )
+        registered = self.artifacts.get(clip_id)
+        if registered is not None and registered.source == artifact_path:
+            return
+        artifact = Artifact(artifact_path, use_ground_mesh=self.use_ground_mesh)
+        if artifact.scene_id != clip_id:
+            raise ValueError(
+                f"Artifact {artifact_path} holds clip {artifact.scene_id}, not {clip_id}"
+            )
+        if registered is not None:
+            # A new artifact for a known clip must not reuse the old backend.
+            self.get_backend.cache_clear()
+        self.artifacts[clip_id] = artifact
+
     def ground_intersection(
         self, request: PhysicsGroundIntersectionRequest, context: grpc.ServicerContext
     ) -> PhysicsGroundIntersectionReturn:
@@ -81,6 +88,7 @@ class PhysicsSimService(PhysicsServiceServicer):
         logger.debug(f"Received request for clip_id={request.scene_id}")
         logger.debug(f"full request={request}")
         try:
+            self._register_clip(request.scene_id, context)
             backend = self.get_backend(request.scene_id)
 
             other_updates = []
@@ -145,23 +153,11 @@ class PhysicsSimService(PhysicsServiceServicer):
             context.set_details(str(e))
             raise
 
-    def get_available_scenes(
-        self, request: Empty, context: grpc.ServicerContext
-    ) -> AvailableScenesReturn:
-        logger.info("get_available_scenes")
-        return AvailableScenesReturn(scene_ids=list(self.artifacts.keys()))
-
 
 def parse_args(
     arg_list: list[str] | None = None,
 ) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--artifact-glob",
-        type=str,
-        help="Glob expression to find artifacts. Must end in .usdz to find relevant files.",
-        required=True,
-    )
     parser.add_argument("--host", type=str, default="localhost")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--use-ground-mesh", type=bool, default=False)
@@ -193,12 +189,14 @@ def main(arg_list: list[str] | None = None) -> None:
 
     logger.info(f"Identifying as\n{VERSION_MESSAGE}")
 
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=1))
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=1),
+        options=(("grpc.so_reuseport", 0),),
+    )
     address = f"{args.host}:{args.port}"
     server.add_insecure_port(address)
 
     service = PhysicsSimService(
-        args.artifact_glob,
         cache_size=args.cache_size,
         use_ground_mesh=args.use_ground_mesh,
         visualize=args.visualize,

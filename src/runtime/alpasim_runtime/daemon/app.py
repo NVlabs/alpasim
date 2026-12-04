@@ -71,7 +71,7 @@ class RuntimeDaemonApp:
         await self._engine.startup()
         server: grpc.aio.Server | None = None
         try:
-            server = grpc.aio.server()
+            server = grpc.aio.server(options=(("grpc.so_reuseport", 0),))
             runtime_pb2_grpc.add_RuntimeServiceServicer_to_server(
                 RuntimeDaemonServicer(
                     engine=self._engine,

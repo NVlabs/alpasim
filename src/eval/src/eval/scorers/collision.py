@@ -8,6 +8,8 @@ from eval.scorers.base import Scorer
 class CollisionScorer(Scorer):
     """Scorer for collision metrics.
 
+    Contacts require overlapping footprints and vertical extents.
+
     Adds the following metrics:
     * collision_front: The front of the ego bbox intersects with the other bbox
     * collision_rear: The rear of the ego bbox intersects with the other bbox
@@ -27,16 +29,10 @@ class CollisionScorer(Scorer):
             timestep_polygons = simulation_result.actor_polygons.get_polygons_at_time(
                 ts
             )
-            srt_tree = timestep_polygons.str_tree
-            ego_polygon = timestep_polygons.get_polygon_for_agent("EGO")
             ego_front_bumper = timestep_polygons.get_front_bumper_line_for_agent("EGO")
             ego_rear_bumper = timestep_polygons.get_rear_bumper_line_for_agent("EGO")
-            intersecting_indices = [
-                i
-                for i in srt_tree.query(ego_polygon, predicate="intersects")
-                if i != timestep_polygons.get_idx_for_agent("EGO")
-            ]
-            if len(intersecting_indices) == 0:
+            intersecting_boxes = timestep_polygons.get_intersecting_boxes("EGO")
+            if not intersecting_boxes:
                 front_collisions.append(False)
                 rear_collisions.append(False)
                 lateral_collisions.append(False)
@@ -45,11 +41,10 @@ class CollisionScorer(Scorer):
             # Accumulate the union across actors so later contacts cannot erase
             # categories detected for earlier actors.
             front_collision, rear_collision, lateral_collision = False, False, False
-            for idx in intersecting_indices:
-                other_polygon = timestep_polygons.bbox_polygons[idx]
-                if other_polygon.intersects(ego_front_bumper):
+            for box in intersecting_boxes:
+                if box.footprint.intersects(ego_front_bumper):
                     front_collision = True
-                elif other_polygon.intersects(ego_rear_bumper):
+                elif box.footprint.intersects(ego_rear_bumper):
                     rear_collision = True
                 else:
                     lateral_collision = True

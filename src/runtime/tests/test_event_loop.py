@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import numpy as np
 import pytest
+from alpasim_runtime.config import PhysicsUpdateMode
 from alpasim_runtime.event_loop import (
     EventBasedRollout,
     _build_initial_ego_trajectory,
@@ -108,6 +109,36 @@ def test_fork_initialization_keeps_history_before_render_warmup() -> None:
 
     assert fork_seed.timestamps_us.tolist() == [0, 100_000, 200_000]
     assert recording_seed.timestamps_us.tolist() == [100_000, 200_000]
+
+
+def test_fork_traffic_ego_starts_at_egomotion_context_start() -> None:
+    """CATK crops its map around the first traffic ego poses; a long parent
+    history must not move that crop away from the handoff."""
+    timestamps_us = np.arange(0, 10_000_001, 100_000, dtype=np.uint64)
+    history = Trajectory.from_poses(
+        timestamps_us,
+        [
+            Pose(
+                np.array([float(i), 0.0, 0.0], dtype=np.float32),
+                np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32),
+            )
+            for i in range(len(timestamps_us))
+        ],
+    )
+
+    traffic_ego = _build_traffic_session_trajectory(
+        SimpleNamespace(
+            fork_ego_history=history,
+            gt_ego_trajectory=history,
+            egomotion_context_start_us=9_000_000,
+            end_timestamp_us=12_000_000,
+            transform_ego_coords_ds_to_aabb=Pose.identity(),
+        )
+    )
+
+    assert traffic_ego.time_range_us.start == 9_000_000
+    assert traffic_ego.time_range_us.stop == 10_000_001
+    np.testing.assert_allclose(traffic_ego.positions[0], [90.0, 0.0, 0.0])
 
 
 def test_initial_event_schedule_uses_policy_and_end_timestamps() -> None:
@@ -359,6 +390,29 @@ async def test_force_gt_physics_blend_caps_huge_duration_to_rollout_end(
 
     assert blended.timestamps_us.tolist() == [0, 100_000, 200_000, 300_000]
     assert float(blended.positions[-1, 2]) < 0.001
+
+
+@pytest.mark.asyncio
+async def test_physics_window_of_recording_starting_at_zero_is_not_negative(
+    simple_trajectory: Trajectory,
+) -> None:
+    rollout = cast(Any, object.__new__(EventBasedRollout))
+    rollout.unbound = SimpleNamespace(
+        physics_update_mode=PhysicsUpdateMode.EGO_ONLY,
+        transform_ego_coords_ds_to_aabb=Pose.identity(),
+        control_timestep_us=100_000,
+        scene=SimpleNamespace(source=SimpleNamespace(source_id="clip")),
+        ego_aabb=None,
+    )
+    rollout.physics = SimpleNamespace(
+        ground_intersection=AsyncMock(return_value=(simple_trajectory, {}))
+    )
+
+    await rollout._apply_physics_to_trajectory(simple_trajectory)
+
+    kwargs = rollout.physics.ground_intersection.call_args.kwargs
+    assert int(simple_trajectory.timestamps_us[0]) == 0
+    assert kwargs["delta_start_us"] == 0
 
 
 @pytest.mark.asyncio

@@ -1,0 +1,13 @@
+# @package _global_
+defines:
+  cosmos3_sim_auto_cadence: requery
+runtime:
+  renderer:
+    video_model_config:
+      fps: 30
+      first_chunk_frames: 1
+      chunk_frames: 3
+
+  simulation_config:
+    control_timestep_us: 99_999
+    force_gt_duration_us: 2_033_313

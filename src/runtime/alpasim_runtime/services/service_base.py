@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Generic, Type, TypeVar
 
 from alpasim_runtime.broadcaster import MessageBroadcaster
+from alpasim_utils.scene_artifact_headers import scene_artifact_metadata
 
 import grpc
 
@@ -47,9 +48,11 @@ class ServiceBase(ABC, Generic[StubType]):
         self,
         address: str,
         skip: bool = False,
+        artifact_paths: Mapping[str, str] | None = None,
     ):
         self.address = address
         self.skip = skip
+        self._artifact_paths = dict(artifact_paths or {})
         self.channel: grpc.aio.Channel | None = None
         self.stub: StubType | None = None
         self.session_info: SessionInfo | None = None
@@ -64,6 +67,18 @@ class ServiceBase(ABC, Generic[StubType]):
     def name(self) -> str:
         """Return a human-readable name for this service instance."""
         return f"{self.__class__.__name__}(address={self.address})"
+
+    def _scene_metadata(self, clip_id: str) -> tuple[tuple[str, str], ...]:
+        """Return request metadata that names ``clip_id``'s USDZ artifact.
+
+        Services load a clip on its first request from this path instead of
+        scanning the sceneset at startup.
+        """
+        try:
+            artifact_path = self._artifact_paths[clip_id]
+        except KeyError:
+            raise KeyError(f"{self.name} has no artifact path for {clip_id}") from None
+        return scene_artifact_metadata(clip_id, artifact_path)
 
     @property
     def channel_options(self) -> list[tuple[str, int]]:

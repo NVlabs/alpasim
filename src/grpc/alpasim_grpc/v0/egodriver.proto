@@ -41,7 +41,7 @@ message GroundTruth {
 message DriveSessionRequest {
     message RolloutSpec {
         message VehicleDefinition {
-            repeated nre.grpc.protos.sensorsim.AvailableCamerasReturn.AvailableCamera available_cameras = 3;
+            repeated nurec.grpc.protos.sensorsim.AvailableCamerasReturn.AvailableCamera available_cameras = 3;
 
             // Full vehicle bounding-box dimensions in metres along the box's
             // x, y, and z axes. This is the nominal AABB used by simulation and

@@ -10,8 +10,9 @@ import logging
 import math
 import re
 import zipfile
+from bisect import bisect_left
 from pathlib import Path
-from typing import Any, Optional, Union, cast
+from typing import Any, Union, cast
 
 import numpy as np
 import yaml
@@ -122,7 +123,7 @@ def build_dynamic_world_state_for_video_model(
     num_frames: int,
     frame_interval_us: int,
 ) -> DynamicWorldState:
-    """Build dynamic actor conditioning for a video model chunk request."""
+    """Sample actor tracks for a video-model chunk, including static tracks."""
     timestamps_us = np.array(
         [start_us + i * frame_interval_us for i in range(num_frames)], dtype=np.uint64
     )
@@ -130,9 +131,6 @@ def build_dynamic_world_state_for_video_model(
 
     for track_id in sorted(traffic_objects):
         traffic_obj = traffic_objects[track_id]
-        if traffic_obj.is_static:
-            continue
-
         valid_timestamps_us = np.array(
             [
                 ts
@@ -181,18 +179,40 @@ def build_camera_specs_and_initial_frames(
     camera_catalog: CameraCatalog,
     clip_id: str,
     usdz_path: str,
+    *,
+    recorded_timestamps_us: dict[str, list[int]],
+    frame_interval_us: int,
 ) -> tuple[
     list[sensorsim_pb2.CameraSpec],
     list[common_pb2.Pose],
     list[tuple[bytes, video_model_pb2.ImageFormat]],
 ]:
-    """Build camera intrinsics, extrinsics, and initial frames for a session."""
-    _generic_first, per_camera_first = extract_first_frames(usdz_path)
-
-    if not per_camera_first:
+    """Build calibration and select recorded seeds within one frame of the anchor."""
+    render_timestamp_us = min(
+        camera.clock.ith_trigger(0).time_range_us.stop for camera in runtime_cameras
+    )
+    seed_timestamps_us: dict[str, int] = {}
+    for camera in runtime_cameras:
+        timestamps_us = recorded_timestamps_us[camera.logical_id]
+        index = bisect_left(timestamps_us, render_timestamp_us)
+        if index == len(timestamps_us):
+            raise FileNotFoundError(
+                f"No recorded exposure for camera={camera.logical_id} at or after "
+                f"render timestamp_us={render_timestamp_us}"
+            )
+        timestamp_us = timestamps_us[index]
+        if timestamp_us - render_timestamp_us > frame_interval_us:
+            raise FileNotFoundError(
+                f"Seed exposure for camera={camera.logical_id} at timestamp_us={timestamp_us} "
+                f"exceeds one frame ({frame_interval_us} us) after "
+                f"render timestamp_us={render_timestamp_us}"
+            )
+        seed_timestamps_us[camera.logical_id] = timestamp_us
+    if min(seed_timestamps_us.values()) != render_timestamp_us:
         raise FileNotFoundError(
-            f"No frames/<camera>/<timestamp>.jpeg files found in {usdz_path}"
+            f"No recorded seed exposure at render timestamp_us={render_timestamp_us}"
         )
+    per_camera_first = extract_first_frames(usdz_path, seed_timestamps_us)
 
     camera_specs: list[sensorsim_pb2.CameraSpec] = []
     rig_to_camera: list[common_pb2.Pose] = []
@@ -222,7 +242,12 @@ def build_camera_specs_and_initial_frames(
         camera_specs.append(spec)
         rig_to_camera.append(geometry.pose_to_grpc(cam_def.rig_to_camera))
 
-        img_bytes, fmt = _select_first_frame(camera.logical_id, per_camera_first)
+        if camera.logical_id not in per_camera_first:
+            raise FileNotFoundError(
+                f"No seed JPEG for camera={camera.logical_id} at "
+                f"recorded timestamp_us={seed_timestamps_us[camera.logical_id]} in {usdz_path}"
+            )
+        img_bytes, fmt = per_camera_first[camera.logical_id]
         fmt_value = cast(
             video_model_pb2.ImageFormat,
             video_model_pb2.ImageFormat.Value(fmt),
@@ -230,18 +255,6 @@ def build_camera_specs_and_initial_frames(
         initial_frames.append((img_bytes, fmt_value))
 
     return camera_specs, rig_to_camera, initial_frames
-
-
-def _select_first_frame(
-    camera_logical_id: str,
-    per_camera_first: dict[str, tuple[bytes, str]],
-) -> tuple[bytes, str]:
-    """Select the appropriate first frame for a camera."""
-    if camera_logical_id in per_camera_first:
-        return per_camera_first[camera_logical_id]
-    raise FileNotFoundError(
-        f"No frames/<camera>/<timestamp>.jpeg available for camera {camera_logical_id}"
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -300,8 +313,9 @@ def _extract_clip_id_from_usdz(usdz: zipfile.ZipFile) -> str:
 
 def extract_first_frames(
     usdz_path: Union[str, Path],
-) -> tuple[Optional[tuple[bytes, str]], dict[str, tuple[bytes, str]]]:
-    """Extract timestamped JPEG first-frame images from a USDZ archive."""
+    timestamps_us: dict[str, int],
+) -> dict[str, tuple[bytes, str]]:
+    """Extract each requested camera's seed at its recorded exposure timestamp."""
     usdz_path = Path(usdz_path)
     if not usdz_path.exists():
         raise FileNotFoundError(f"USDZ file not found: {usdz_path}")
@@ -309,7 +323,6 @@ def extract_first_frames(
     per_camera: dict[str, tuple[bytes, str]] = {}
 
     with zipfile.ZipFile(usdz_path, "r") as usdz:
-        timestamped_frames: dict[str, tuple[int, bytes, str]] = {}
         seen_frame_keys: set[tuple[str, int]] = set()
 
         for name in usdz.namelist():
@@ -318,28 +331,28 @@ def extract_first_frames(
             frame_name = _extract_timestamped_frame_name(name)
             if frame_name is None:
                 continue
-            camera_id, timestamp_us = frame_name
+            camera_id, frame_timestamp_us = frame_name
             cam_key = _normalize_camera_id(camera_id)
-            frame_key = (cam_key, timestamp_us)
+            frame_key = (cam_key, frame_timestamp_us)
             if frame_key in seen_frame_keys:
                 raise ValueError(
                     f"Duplicate first-frame image for camera={cam_key} "
-                    f"timestamp_us={timestamp_us}"
+                    f"timestamp_us={frame_timestamp_us}"
                 )
             seen_frame_keys.add(frame_key)
+            if (
+                cam_key not in timestamps_us
+                or frame_timestamp_us != timestamps_us[cam_key]
+            ):
+                continue
 
             data = usdz.read(name)
             if not data.startswith(b"\xff\xd8\xff"):
                 raise ValueError(f"First-frame image is not JPEG: {name}")
 
-            existing = timestamped_frames.get(cam_key)
-            if existing is None or timestamp_us < existing[0]:
-                timestamped_frames[cam_key] = (timestamp_us, data, name)
-
-        for cam_key, (_timestamp_us, data, _name) in timestamped_frames.items():
             per_camera[cam_key] = (data, "JPEG")
 
-    return None, per_camera
+    return per_camera
 
 
 def extract_hdmap_for_video_model(usdz_path: Union[str, Path]) -> bytes:

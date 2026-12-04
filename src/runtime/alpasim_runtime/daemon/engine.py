@@ -46,9 +46,10 @@ _AGGREGATION_TYPE_TO_PROTO: dict[
 def _build_timestep_metrics(
     result: JobResult,
 ) -> list[runtime_pb2.SimulationReturn.TimestepMetric]:
-    """Convert eval timestep metrics to proto TimestepMetric messages."""
+    """Convert eval timestep metrics, then the candidate series, to proto TimestepMetric messages."""
     if not result.eval_result:
         return []
+    eval_result = result.eval_result
     return [
         runtime_pb2.SimulationReturn.TimestepMetric(
             name=m.name,
@@ -57,7 +58,7 @@ def _build_timestep_metrics(
             valid=m.valid,
             time_aggregation=_AGGREGATION_TYPE_TO_PROTO[m.time_aggregation],
         )
-        for m in result.eval_result.timestep_metrics
+        for m in [*eval_result.timestep_metrics, *eval_result.candidate_metrics]
     ]
 
 
@@ -336,7 +337,9 @@ class DaemonEngine:
             nr_workers=runtime_context.config.user.nr_workers,
         )
 
+        startup_timeout_s = runtime_context.config.user.endpoints.startup_timeout_s
         worker_runtime: WorkerRuntime | None = None
+        scheduler: DaemonScheduler | None = None
         try:
             worker_runtime = start_worker_runtime(
                 config=runtime_context.config,
@@ -347,7 +350,10 @@ class DaemonEngine:
                 version_ids=runtime_context.version_ids,
                 ego_mask_overrides=runtime_context.ego_mask_overrides,
                 nav_routes=runtime_context.nav_routes,
+                # Workers reuse the parent's index instead of rescanning the sceneset.
+                artifact_paths=runtime_context.data_source_loader.artifact_paths,
             )
+            await worker_runtime.wait_until_ready(startup_timeout_s)
 
             clip_affine_config = runtime_context.config.user.clip_affine_dispatch
             scheduler = DaemonScheduler(
@@ -357,17 +363,21 @@ class DaemonEngine:
                 max_rollout_retries=runtime_context.config.user.max_rollout_retries,
                 rollouts_dir=os.path.join(self._log_dir, "rollouts"),
             )
-        except Exception:
-            if worker_runtime is not None:
-                await worker_runtime.stop()
-            raise
-
-        try:
             if clip_affine_config.enabled:
                 await scheduler.warm_start()
+            # Workers can fail while the scheduler warms up.
+            await worker_runtime.wait_until_ready(startup_timeout_s)
         except BaseException:
-            await scheduler.shutdown(reason="warm_start failed")
-            await worker_runtime.stop()
+            if scheduler is not None:
+                try:
+                    await scheduler.shutdown(reason="startup failed")
+                except BaseException:
+                    logger.exception("Scheduler cleanup failed during startup")
+            if worker_runtime is not None:
+                try:
+                    await worker_runtime.stop()
+                except BaseException:
+                    logger.exception("Worker cleanup failed during startup")
             raise
 
         self._version_ids = runtime_context.version_ids
@@ -424,7 +434,11 @@ class DaemonEngine:
                 renderer_address,
             )
             task = asyncio.create_task(
-                prefetch_nre_clip(renderer_address, clip_id),
+                prefetch_nre_clip(
+                    renderer_address,
+                    clip_id,
+                    self._data_source_loader.artifact_path(clip_id),
+                ),
                 name=f"clip-prefetch-{clip_id}",
             )
             self._clip_prefetch_tasks[clip_id] = task
@@ -478,14 +492,6 @@ class DaemonEngine:
                 "video_model renderer does not support ego_history; use the "
                 "stateless sensorsim renderer"
             )
-
-        if any(job.ego_history_bytes is not None for job in jobs):
-            assert self._runtime_context is not None
-            if not self._runtime_context.pools["trafficsim"].skip:
-                raise InvalidRequestError(
-                    "ego_history currently requires log-replay traffic "
-                    "(runtime.endpoints.trafficsim.skip=true)"
-                )
 
         if self._renderer_kind == RendererKind.video_model and any(
             job.scene.policy_start_us != T0_AUTO for job in jobs

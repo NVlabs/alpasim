@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 NVIDIA Corporation
 
-"""Typed configuration for the CATK traffic gRPC service."""
+"""Typed configuration for the traffic gRPC service."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, cast
 
+from alpasim_trafficsim.track_idm.config import TrackIdmConfig
 from omegaconf import MISSING, OmegaConf
+
+TRAFFIC_MODELS = ("catk", "track_idm")
 
 
 def _default_map_element_names() -> list[str]:
@@ -32,7 +35,6 @@ class ServerConfig:
 
 @dataclass
 class CatkLoaderConfig:
-    usdz_folder: str = MISSING
     num_history_steps: int = 16
     prediction_steps: int = 5
     time_step: float = 0.1
@@ -75,12 +77,29 @@ class CatkConfig:
 @dataclass
 class TrafficServerConfig:
     server: ServerConfig = field(default_factory=ServerConfig)
-    catk: CatkConfig = field(default_factory=CatkConfig)
+    model: str = "catk"
+    """Traffic model answering ``simulate`` after handover: one of ``TRAFFIC_MODELS``."""
+    catk: CatkConfig | None = None
+    """CATK settings, required when ``model`` is ``catk``."""
+    track_idm: TrackIdmConfig | None = None
+    """Track-based IDM settings, required when ``model`` is ``track_idm``."""
 
 
 def resolve_traffic_server_config(cfg: Any) -> TrafficServerConfig:
-    """Merge a Hydra/OmegaConf config with the typed traffic service schema."""
+    """Merge a Hydra/OmegaConf config with the typed traffic service schema.
+
+    Only the selected model's block is kept: the CATK block's required scene
+    folder and checkpoint paths do not apply to the other models, and the
+    track-based IDM block is filled with its defaults when absent.
+    """
     schema = OmegaConf.structured(TrafficServerConfig)
     merged = OmegaConf.merge(schema, cfg)
+    if merged.model != "catk":
+        merged.catk = None
+    if merged.model == "track_idm":
+        if merged.track_idm is None:
+            merged.track_idm = TrackIdmConfig()
+    else:
+        merged.track_idm = None
     OmegaConf.resolve(merged)
     return cast(TrafficServerConfig, OmegaConf.to_object(merged))

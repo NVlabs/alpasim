@@ -29,7 +29,8 @@ dependencies = [
     "black",
     "ruff",
     "mypy",
-    "pyqt5",
+    # PyQt5 publishes no Linux aarch64 wheels.
+    "pyqt5 ; platform_machine == 'x86_64'",
 ]
 
 # Local development sources

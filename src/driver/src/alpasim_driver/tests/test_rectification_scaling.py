@@ -2,11 +2,9 @@
 # Copyright (c) 2026 NVIDIA Corporation
 
 import numpy as np
-from alpasim_driver.rectification import (
-    _FthetaCamera,
-    _scale_ftheta_intrinsics_to_resolution,
-)
+from alpasim_driver.rectification import _FthetaCamera
 from alpasim_grpc.v0 import sensorsim_pb2
+from alpasim_utils.camera import scale_ftheta_intrinsics
 
 
 def test_unset_max_angle_does_not_zero_fov() -> None:
@@ -47,7 +45,7 @@ def test_resolution_scaling_is_not_applied_twice() -> None:
     native_pixels, _ = native_cam.ray_to_pixel(ray_x)
     native_dx = native_pixels[0, 0] - intrinsics.principal_point_x
 
-    scaled_intrinsics = _scale_ftheta_intrinsics_to_resolution(
+    scaled_intrinsics = scale_ftheta_intrinsics(
         intrinsics, native_resolution, target_resolution
     )
     scaled_cam = _FthetaCamera(scaled_intrinsics, target_resolution)
@@ -90,7 +88,7 @@ def test_anisotropic_scaling_respects_axes() -> None:
     native_pixels_y, _ = native_cam.ray_to_pixel(ray_y)
     native_dy = native_pixels_y[0, 1] - intrinsics.principal_point_y
 
-    scaled_intrinsics = _scale_ftheta_intrinsics_to_resolution(
+    scaled_intrinsics = scale_ftheta_intrinsics(
         intrinsics, native_resolution, target_resolution
     )
     scaled_cam = _FthetaCamera(scaled_intrinsics, target_resolution)

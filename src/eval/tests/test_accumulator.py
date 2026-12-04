@@ -3,6 +3,8 @@
 
 """Tests for EvalDataAccumulator."""
 
+import math
+
 import pytest
 from alpasim_grpc.v0.egodriver_pb2 import DriveResponse, RolloutCameraImage
 from alpasim_grpc.v0.frame_quality_pb2 import FrameQualityResponse
@@ -102,6 +104,14 @@ def _create_actor_poses(
         traffic_pose.actor_pose.quat.w = 1.0
 
     return actor_poses
+
+
+def _create_driver_egomotion(timestamp_us: int, x: float) -> LogEntry:
+    entry = LogEntry()
+    pose = entry.driver_ego_trajectory.trajectory.poses.add(timestamp_us=timestamp_us)
+    pose.pose.vec.x = x
+    pose.pose.quat.w = 1
+    return entry
 
 
 def _create_driver_request(time_now_us: int, time_query_us: int) -> LogEntry:
@@ -569,7 +579,7 @@ class TestEvalDataAccumulatorBuildScenarioEvalInput:
             poses = _create_actor_poses(timestamp_us=i * 100_000, ego_x=float(i))
             accumulator.handle_message(LogEntry(actor_poses=poses))
 
-        # Send driver request/return pairs
+        accumulator.handle_message(_create_driver_egomotion(100_000, x=1.0))
         accumulator.handle_message(_create_driver_request(100_000, 200_000))
         accumulator.handle_message(_create_driver_return())
 
@@ -689,6 +699,7 @@ class TestEvalDataAccumulatorIntegration:
         for i in range(5):
             now_us = i * 100_000
             query_us = (i + 1) * 100_000
+            accumulator.handle_message(_create_driver_egomotion(now_us, x=float(i)))
             accumulator.handle_message(_create_driver_request(now_us, query_us))
             accumulator.handle_message(_create_driver_return())
 
@@ -705,3 +716,79 @@ class TestEvalDataAccumulatorIntegration:
         assert len(result.actor_trajectories["EGO"][0].timestamps_us) == 10
         assert result.driver_responses is not None
         assert len(result.driver_responses.per_timestep_driver_responses) == 5
+
+
+@pytest.mark.parametrize(
+    "estimated_rig_y, estimated_rig_yaw_rad, expected_plan_xy",
+    [(2, 0.0, (0, 4)), (3, 0.0, (0, 3)), (2, math.pi / 2, (2, 2))],
+)
+def test_driver_plans_use_true_local_frame(
+    default_eval_config: EvalConfig,
+    estimated_rig_y: int,
+    estimated_rig_yaw_rad: float,
+    expected_plan_xy: tuple[int, int],
+) -> None:
+    accumulator = EvalDataAccumulator(cfg=default_eval_config)
+    metadata = _create_rollout_metadata()
+    metadata.transform_ego_coords_rig_to_aabb.vec.y = 0.5
+    accumulator.handle_message(LogEntry(rollout_metadata=metadata))
+
+    actor_poses = _create_actor_poses(timestamp_us=100_000, ego_x=0)
+    actor_poses.actor_poses[0].actor_pose.vec.y = 2.5
+    accumulator.handle_message(LogEntry(actor_poses=actor_poses))
+
+    observations = LogEntry()
+    for timestamp, y in [(100_000, estimated_rig_y), (200_000, 8)]:
+        pose = observations.driver_ego_trajectory.trajectory.poses.add()
+        pose.timestamp_us = timestamp
+        pose.pose.vec.y = y
+        pose.pose.quat.z = math.sin(estimated_rig_yaw_rad / 2)
+        pose.pose.quat.w = math.cos(estimated_rig_yaw_rad / 2)
+    accumulator.handle_message(observations)
+    accumulator.handle_message(_create_driver_request(100_000, 200_000))
+    response = _create_driver_return()
+    for pose in response.driver_return.trajectory.poses:
+        pose.pose.vec.y = 3.5
+    response.driver_return.debug_info.sampled_trajectories.add().CopyFrom(
+        response.driver_return.trajectory
+    )
+    accumulator.handle_message(response)
+
+    scenario = accumulator.build_scenario_eval_input("test-run", "test")
+    plan = scenario.driver_responses.per_timestep_driver_responses[0]
+    assert plan.selected_trajectory.positions[0, :2] == pytest.approx(expected_plan_xy)
+    assert plan.sampled_trajectories[0].positions[0, :2] == pytest.approx(
+        expected_plan_xy
+    )
+
+
+@pytest.mark.parametrize("missing_pose", ["estimated ego rig", "true ego box"])
+def test_nonempty_driver_plan_requires_both_decision_poses(
+    default_eval_config: EvalConfig, missing_pose: str
+) -> None:
+    accumulator = EvalDataAccumulator(cfg=default_eval_config)
+    accumulator.handle_message(LogEntry(rollout_metadata=_create_rollout_metadata()))
+    if missing_pose == "estimated ego rig":
+        accumulator.handle_message(
+            LogEntry(actor_poses=_create_actor_poses(100_000, ego_x=1.0))
+        )
+    else:
+        accumulator.handle_message(_create_driver_egomotion(100_000, x=1.0))
+
+    accumulator.handle_message(_create_driver_request(100_000, 200_000))
+    accumulator.handle_message(_create_driver_return())
+
+    with pytest.raises(ValueError, match=f"Missing {missing_pose} pose .* 100000 us"):
+        accumulator.build_scenario_eval_input("test-run", "test")
+
+
+def test_empty_driver_response_needs_no_decision_poses(
+    default_eval_config: EvalConfig,
+) -> None:
+    accumulator = EvalDataAccumulator(cfg=default_eval_config)
+    accumulator.handle_message(LogEntry(rollout_metadata=_create_rollout_metadata()))
+    accumulator.handle_message(_create_driver_request(100_000, 200_000))
+    accumulator.handle_message(LogEntry(driver_return=DriveResponse()))
+
+    scenario = accumulator.build_scenario_eval_input("test-run", "test")
+    assert scenario.driver_responses.per_timestep_driver_responses == []

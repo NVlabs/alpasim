@@ -1,0 +1,68 @@
+--- a/cosmos_framework/model/generator/utils/rolling_kv/rolling_transfer_ar.py
++++ b/cosmos_framework/model/generator/utils/rolling_kv/rolling_transfer_ar.py
+@@ -280,16 +280,21 @@
+     num_steps: int,
+     shift: float,
+     sampler_mode: Literal["rf", "distilled"],
+     distilled_num_steps: int | None = None,
+     output_frames: int | None = None,
++    allow_vision_preview: bool = False,
+     on_cache_update: Callable[[RollingReplayCache], None] | None = None,
+     on_clean_vision_chunk: Callable[[torch.Tensor], None] | None = None,
+     prompt_schedule: RollingPromptSchedule | None = None,
+ ) -> Iterator[dict[str, torch.Tensor]]:  # each vision [1,Cv,V*Tvc,Hv,Wv], optional lidar [1,Cl,Tlc,Hl,Wl]
+     """Notify the decoder, refresh KV for later chunks, then yield the current chunk.
+
++    With vision previews enabled, each generated block first yields its RGB latents.
++    Send False to retry it with new controls, or True to write its clean cache.
++    This lets a closed-loop caller sample several plans for an unfinished
++    block while keeping the committed transformer history at its boundary.
+     Only the current chunk is packed or forwarded. Encoded input controls and
+     the output backing latents still scale with the input clip; this bounds the
+     transformer cache and query work, not VAE/media memory or rollout quality.
+     Input canonicalization and seed broadcast belong to the public AR entry.
+     """
+@@ -458,11 +463,13 @@
+         for cache in caches:
+             cache.text_sink_layers = [RollingTextSinkLayer() for _ in cache.cache]
+     log.info(
+         f"Rolling replay: {cache_chunks} history chunks, {host.config.rolling_kv_sink_chunks} sinks, {caches[0].capacity} KV tokens/layer/branch."
+     )
+-    for chunk in chunks:
++    chunk_index = 0
++    while chunk_index < len(chunks):
++        chunk = chunks[chunk_index]
+         prompts: list[RollingPromptPack | None] = [None] * len(caches)
+         if prompt_schedule is not None:
+             timestamps = tuple(frame * vision_period for frame in chunk.vision_frames)
+             if lidar is not None:
+                 timestamps += tuple(frame * lidar_period for frame in chunk.lidar_frames)
+@@ -587,10 +594,16 @@
+                     lidar_shape
+                 )  # [1,Cl,Tlc_noisy,Hl,Wl]
+             del branches
+         clean_data = _chunk_data(data, vision, lidar, num_views, chunk)
+         assert clean_data.x0_tokens_vision is not None
++        if allow_vision_preview and chunk.step:
++            decision = yield {"vision": clean_data.x0_tokens_vision[1]}
++            if decision is False:
++                continue
++            if decision is not True:
++                raise ValueError("A preview requires an explicit commit or retry.")
+         if on_clean_vision_chunk is not None:
+             on_clean_vision_chunk(clean_data.x0_tokens_vision[1])
+         if chunk.step != chunks[-1].step:
+             for text, cache, prompt in zip(texts, caches, prompts, strict=True):
+                 assert text is not None
+@@ -622,10 +635,11 @@
+                 on_cache_update(caches[0])
+         assert clean_data.x0_tokens_vision is not None
+         result = {"vision": clean_data.x0_tokens_vision[1]}  # [1,Cv,V*Tvc,Hv,Wv]
+         if clean_data.x0_tokens_lidar is not None:
+             result["lidar"] = clean_data.x0_tokens_lidar[1]  # [1,Cl,Tlc,Hl,Wl]
++        chunk_index += 1
+         yield result
+
+
+ def sample_rolling_joint_transfer_ar(
+     host: OmniMoTCausalModel,

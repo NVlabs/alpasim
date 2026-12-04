@@ -388,3 +388,49 @@ def test_route_generator_prepare_for_policy():
     for i in range(3):
         assert result.waypoints[i] == pytest.approx(original_points[i])
     assert np.all(np.isnan(result.waypoints[3:]))
+
+
+def test_map_route_follows_lane_through_recorded_backward_motion():
+    """A map route stays forward along the lane when the recorded car rolls back."""
+    from trajdata.maps import VectorMap
+    from trajdata.maps.vec_map_elements import RoadLane
+
+    vector_map = VectorMap(map_id="test:straight_road")
+    x = np.arange(-10.0, 101.0)
+    vector_map.add_map_element(
+        RoadLane(
+            id="forward",
+            center=MapPolyline(np.column_stack((x, np.zeros((len(x), 3))))),
+        )
+    )
+    vector_map.lanes = list(vector_map.iter_elems())
+    vector_map.compute_search_indices()
+    recorded_x = np.array([0.0, 0.3, 0.7, 1.3, 1.0, 0.5, 0.8, 1.6])
+    waypoints = np.column_stack((recorded_x, np.zeros((len(recorded_x), 2))))
+    quaternions = np.tile([0.0, 0.0, 0.0, 1.0], (len(recorded_x), 1))
+
+    generator = RouteGeneratorMap(
+        waypoints, vector_map, recorded_quaternions_in_local=quaternions
+    )
+    route = generator.generate_route(0, _make_pose(np.zeros(3))).waypoints
+
+    np.testing.assert_allclose(route[:, 1:], 0.0, atol=1e-6)
+    assert np.all(np.diff(route[:, 0]) > 0.0)
+
+
+def test_route_extension_that_leaves_no_points_ahead_stops_extending():
+    """An extension after which no route remains ahead of the car ends the extension loop."""
+
+    class _EndsBehindAfterExtension(RouteGeneratorRecorded):
+        def _extend_waypoints(self) -> bool:
+            self.route_polyline_in_local = np.column_stack(
+                (np.arange(3.0), np.zeros((3, 2)))
+            )
+            return True
+
+    waypoints = np.column_stack((np.arange(5.0), np.zeros((5, 2))))
+    generator = _EndsBehindAfterExtension(waypoints)
+
+    generator._ensure_sufficient_waypoints(np.array([4.0, 0.0, 0.0]))
+
+    assert len(generator.route_polyline_in_local) == 3

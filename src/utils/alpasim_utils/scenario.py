@@ -196,7 +196,11 @@ class Rig:
         Loads all rig trajectories saved in a `rig_trajectories.json` file created by NRE
         """
         rig_json = json.loads(json_str)
-        world_to_nre = np.array(rig_json["world_to_nre"]["matrix"])
+        # Newer NuRec reconstructions name the world transform "world_to_nurec".
+        transform_key = (
+            "world_to_nurec" if "world_to_nurec" in rig_json else "world_to_nre"
+        )
+        world_to_nre = np.array(rig_json[transform_key]["matrix"])
 
         camera_calibrations = rig_json["camera_calibrations"]
         unique_camera_id_to_camera_id = {

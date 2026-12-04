@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import yaml
 from alpasim_utils import artifact as artifact_module
 from alpasim_utils.artifact import Artifact
 from trajdata.maps import VectorMap
@@ -16,6 +17,16 @@ def _artifact_with_metadata(path) -> Artifact:
     artifact = Artifact(source=str(path))
     artifact._metadata = SimpleNamespace(scene_id="clipgt-test")
     return artifact
+
+
+def _write_usdz_with_scene_id(path, scene_id: str) -> None:
+    """Write a USDZ whose metadata is the test artifact's, with another scene ID."""
+    with zipfile.ZipFile("tests/data/no_map_artifact/artifact_no_map.usdz") as source:
+        metadata = yaml.safe_load(source.read("metadata.yaml"))
+    metadata["scene_id"] = scene_id
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("metadata.yaml", yaml.safe_dump(metadata))
 
 
 def _write_map_directory(archive: zipfile.ZipFile, directory: str) -> None:
@@ -181,3 +192,40 @@ def test_fastmap_requires_ground_mesh(tmp_path) -> None:
 
     with pytest.raises(KeyError, match=r"mesh_ground\.ply"):
         artifact._snap_map_z()
+
+
+def test_discover_from_glob_maps_each_scene_id_to_its_artifact(tmp_path) -> None:
+    paths = {
+        f"clipgt-{index}": tmp_path / f"suite-{index % 3}" / f"{index}.usdz"
+        for index in range(70)
+    }
+    for scene_id, path in paths.items():
+        _write_usdz_with_scene_id(path, scene_id)
+
+    artifacts = Artifact.discover_from_glob(str(tmp_path / "**/*.usdz"))
+
+    assert {scene_id: artifact.source for scene_id, artifact in artifacts.items()} == {
+        scene_id: str(path) for scene_id, path in paths.items()
+    }
+
+
+def test_discover_from_glob_rejects_duplicate_clip_ids(tmp_path) -> None:
+    for index in range(40):
+        _write_usdz_with_scene_id(tmp_path / f"{index}.usdz", f"clipgt-{index}")
+    _write_usdz_with_scene_id(tmp_path / "copy" / "7.usdz", "clipgt-7")
+
+    with pytest.raises(AssertionError, match="Duplicate clip IDs") as error:
+        Artifact.discover_from_glob(str(tmp_path / "**/*.usdz"))
+
+    assert str(tmp_path / "7.usdz") in str(error.value)
+    assert str(tmp_path / "copy" / "7.usdz") in str(error.value)
+
+
+def test_discover_from_glob_raises_for_usdz_without_metadata(tmp_path) -> None:
+    for index in range(40):
+        _write_usdz_with_scene_id(tmp_path / f"{index}.usdz", f"clipgt-{index}")
+    with zipfile.ZipFile(tmp_path / "broken.usdz", "w"):
+        pass
+
+    with pytest.raises(KeyError, match=r"metadata\.yaml"):
+        Artifact.discover_from_glob(str(tmp_path / "*.usdz"))

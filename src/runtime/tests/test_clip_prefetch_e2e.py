@@ -44,8 +44,8 @@ class _CachingSensorsimServicer(sensorsim_pb2_grpc.SensorsimServiceServicer):
         )
 
     async def get_available_cameras(self, request, context):
-        del context
-        self.events.append(f"load:{request.scene_id}")
+        scene_url = dict(context.invocation_metadata())["x-nre-scene-url"]
+        self.events.append(f"load:{request.scene_id} from {scene_url}")
         self.loaded_clip_ids.add(request.scene_id)
         return sensorsim_pb2.AvailableCamerasReturn(
             available_cameras=[
@@ -79,7 +79,8 @@ async def test_runtime_prefetch_rpc_loads_clip_into_nre_cache(
         log_dir=str(tmp_path),
     )
     engine._data_source_loader = SimpleNamespace(
-        has_data_source=lambda requested: requested == clip_id
+        has_data_source=lambda requested: requested == clip_id,
+        artifact_path=lambda requested: f"/scenes/{requested}.usdz",
     )
     engine._runtime_context = SimpleNamespace(
         config=SimpleNamespace(
@@ -119,7 +120,7 @@ async def test_runtime_prefetch_rpc_loads_clip_into_nre_cache(
 
     assert nre_servicer.events == [
         "cache:[]",
-        f"load:{clip_id}",
+        f"load:{clip_id} from /scenes/{clip_id}.usdz",
         f"cache:['{clip_id}']",
     ]
     assert nre_servicer.loaded_clip_ids == {clip_id}

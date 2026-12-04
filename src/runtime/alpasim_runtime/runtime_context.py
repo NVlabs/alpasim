@@ -294,6 +294,9 @@ def parse_simulator_config(
     config = SimulatorConfig(user=user_config, network=network_config)
     validate_renderer_config(config)
     validate_clip_affinity_config(config)
+    eval_processes = config.user.eval_processes
+    if eval_processes is not None and eval_processes < 1:
+        raise ValueError("runtime.eval_processes must be positive or null")
     validate_nav_instruction_config(
         config.user.simulation_config.nav_instruction,
         config.user.simulation_config.route_generator_type,

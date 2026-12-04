@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from multiprocessing import Queue
+from multiprocessing.synchronize import Event
 from time import monotonic
 from typing import Literal
 
@@ -17,7 +18,7 @@ from alpasim_grpc.v0.logging_pb2 import RolloutMetadata
 from alpasim_runtime.address_pool import ServiceAddress
 from alpasim_runtime.ego_masks import EgoMaskOverride
 from alpasim_runtime.nav_route import NavRouteLibrary
-from alpasim_runtime.telemetry.rpc_wrapper import SharedRpcTracking
+from alpasim_runtime.worker.eval_pool import EvalPoolChannel
 from alpasim_utils.types import Scene
 
 from eval.scenario_evaluator import ScenarioEvalResult
@@ -144,12 +145,14 @@ class WorkerArgs:
     eval_config: EvalConfig
     telemetry_port: int  # Port for this worker's Prometheus metrics endpoint
     log_level: int
+    eval_channel: EvalPoolChannel  # Queues to the runtime's shared evaluation pool
     # Canonical version IDs computed once by the parent process.
     version_ids: RolloutMetadata.VersionIds | None = None
     # For orphan detection in subprocess mode. None disables detection (inline mode).
     parent_pid: int | None = None
-    # Shared RPC tracking for global queue depth metrics across processes
-    shared_rpc_tracking: SharedRpcTracking | None = None
     # Route indices for navigation instructions, resolved once by the parent.
     nav_routes: NavRouteLibrary | None = None
+    # Clip ID to USDZ path index, built once by the parent.
+    artifact_paths: dict[str, str] | None = None
     ego_mask_overrides: dict[str, EgoMaskOverride] | None = None
+    ready_event: Event | None = None

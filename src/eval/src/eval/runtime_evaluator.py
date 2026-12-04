@@ -17,7 +17,7 @@ import asyncio
 import functools
 import logging
 import os
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Executor
 
 import yaml
 from alpasim_grpc.v0.logging_pb2 import LogEntry
@@ -46,7 +46,7 @@ def _evaluate_in_subprocess(
     writes metrics to parquet, and optionally renders video.
     """
     evaluator = ScenarioEvaluator(eval_config)
-    eval_result = evaluator.evaluate(scenario_input)
+    eval_result = evaluator.evaluate(scenario_input, score_candidates=True)
 
     os.makedirs(os.path.dirname(metrics_path), exist_ok=True)
     if eval_result.metrics_df is not None and len(eval_result.metrics_df) > 0:
@@ -96,7 +96,7 @@ class RuntimeEvaluator:
         # - actor_poses: builds trajectories
         # - driver_camera_image, route_request, driver_request/return: accumulated
 
-        # At rollout end, run evaluation in a ProcessPoolExecutor:
+        # At rollout end, run evaluation in a process pool:
         await evaluator.run_evaluation(executor)
     """
 
@@ -219,9 +219,9 @@ class RuntimeEvaluator:
 
     async def run_evaluation(
         self,
-        executor: ProcessPoolExecutor,
+        executor: Executor,
     ) -> ScenarioEvalResult | None:
-        """Run evaluation in a ProcessPoolExecutor.
+        """Run evaluation in a process pool.
 
         Builds the eval input in the main process, then submits the
         CPU-bound scorer computation, parquet writing, and optional video
@@ -232,7 +232,7 @@ class RuntimeEvaluator:
         row, with a zero score when scene scoring is enabled.
 
         Args:
-            executor: ProcessPoolExecutor to run evaluation in.
+            executor: Executor whose processes run the evaluation.
 
         Returns:
             ScenarioEvalResult if evaluation succeeded, None if evaluation

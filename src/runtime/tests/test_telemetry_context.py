@@ -2,6 +2,9 @@
 # Copyright (c) 2026 NVIDIA Corporation
 
 import asyncio
+import errno
+import os
+import socket
 
 import alpasim_runtime.telemetry.rpc_wrapper as rpc_wrapper
 import alpasim_runtime.telemetry.telemetry_context as telemetry_context
@@ -12,6 +15,25 @@ from prometheus_client import generate_latest
 
 import grpc
 from grpc.aio import AioRpcError, Metadata
+
+
+@pytest.mark.asyncio
+async def test_worker_bind_error_identifies_port_job_and_process(monkeypatch) -> None:
+    monkeypatch.setenv("SLURM_JOB_ID", "388246")
+    with socket.socket() as occupied:
+        occupied.bind(("0.0.0.0", 0))
+        port = occupied.getsockname()[1]
+
+        with pytest.raises(OSError) as exc_info:
+            async with TelemetryContext(port=port, worker_id=3):
+                pytest.fail("Worker metrics must not start on the occupied port")
+
+    error = exc_info.value
+    assert error.errno == errno.EADDRINUSE
+    assert "Runtime worker 3" in str(error)
+    assert f":{port}" in str(error)
+    assert "Slurm job 388246" in str(error)
+    assert f"pid {os.getpid()}" in str(error)
 
 
 def _rpc_error(code: grpc.StatusCode, details: str) -> AioRpcError:

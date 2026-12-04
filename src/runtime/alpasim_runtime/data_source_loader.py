@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -98,6 +99,11 @@ class DataSourceProvider(Protocol):
     """Provider interface for resolving descriptors to loaded data sources."""
 
     @property
+    def source_ids(self) -> set[str]:
+        """Return the IDs of the sources this provider can load."""
+        ...
+
+    @property
     def data_source_infos(self) -> list[DataSourceInfo]:
         """Return lightweight catalog entries owned by this provider."""
         ...
@@ -106,20 +112,36 @@ class DataSourceProvider(Protocol):
         """Load the data source for the given source ID."""
         ...
 
+    def artifact_path(self, source_id: str) -> str:
+        """Return the USDZ artifact path the services load the source from."""
+        ...
+
+    @property
+    def artifact_paths(self) -> dict[str, str]:
+        """Return the USDZ artifact path of every source."""
+        ...
+
 
 class ArtifactDataSourceProvider:
     """Data-source provider for direct USDZ artifact loading."""
 
     def __init__(
         self,
-        artifact_paths: dict[str, str],
-        data_source_infos: list[DataSourceInfo],
+        artifact_paths: Mapping[str, str],
+        data_source_infos: list[DataSourceInfo] | None,
         *,
         smooth_trajectories: bool,
         max_cache_size: int | None = None,
     ) -> None:
+        """Index artifacts by clip ID.
+
+        ``data_source_infos`` is None for a runtime worker, which receives the
+        parent's artifact index and so never reads every artifact's metadata.
+        """
         self._artifact_paths = dict(artifact_paths)
-        self._data_source_infos = list(data_source_infos)
+        self._data_source_infos = (
+            None if data_source_infos is None else list(data_source_infos)
+        )
         self._load_artifact = make_artifact_loader(
             smooth_trajectories=smooth_trajectories,
             max_cache_size=max_cache_size,
@@ -134,7 +156,8 @@ class ArtifactDataSourceProvider:
         max_cache_size: int | None = None,
     ) -> ArtifactDataSourceProvider:
         """Build an artifact-backed provider from a USDZ file or directory."""
-        path = Path(data_path)
+        # Services receive each clip's path and require it to be absolute.
+        path = Path(data_path).absolute()
         glob_query = str(path) if path.suffix == ".usdz" else str(path / "**/*.usdz")
         discovered = Artifact.discover_from_glob(
             glob_query,
@@ -177,13 +200,30 @@ class ArtifactDataSourceProvider:
         )
 
     @property
+    def source_ids(self) -> set[str]:
+        return set(self._artifact_paths)
+
+    @property
     def data_source_infos(self) -> list[DataSourceInfo]:
+        if self._data_source_infos is None:
+            raise RuntimeError(
+                "This provider was built from an artifact index without metadata"
+            )
         return list(self._data_source_infos)
+
+    @property
+    def artifact_paths(self) -> dict[str, str]:
+        return dict(self._artifact_paths)
 
     def get_data_source(self, source_id: str) -> SceneDataSource:
         if source_id not in self._artifact_paths:
             raise UnknownClipError(source_id)
         return self._load_artifact(self._artifact_paths[source_id])
+
+    def artifact_path(self, source_id: str) -> str:
+        if source_id not in self._artifact_paths:
+            raise UnknownClipError(source_id)
+        return self._artifact_paths[source_id]
 
 
 # TODO(mwatson, caojun): Add a TrajdataClipProvider that loads scenes from a UnifiedDataset
@@ -194,9 +234,7 @@ class DataSourceLoader:
 
     def __init__(self, provider: DataSourceProvider) -> None:
         self._provider = provider
-        self._source_ids = {
-            info.source.source_id for info in provider.data_source_infos
-        }
+        self._source_ids = provider.source_ids
 
     def has_data_source(self, source_id: str) -> bool:
         return source_id in self._source_ids
@@ -213,26 +251,53 @@ class DataSourceLoader:
         )
         return data_source
 
+    def artifact_path(self, source_id: str) -> str:
+        if source_id not in self._source_ids:
+            raise UnknownClipError(source_id)
+        return self._provider.artifact_path(source_id)
+
     @property
     def source_ids(self) -> set[str]:
         return set(self._source_ids)
+
+    @property
+    def artifact_paths(self) -> dict[str, str]:
+        return self._provider.artifact_paths
 
     @property
     def data_source_infos(self) -> list[DataSourceInfo]:
         return self._provider.data_source_infos
 
 
-def build_data_source_loader(user_config: UserSimulatorConfig) -> DataSourceLoader:
+def build_data_source_loader(
+    user_config: UserSimulatorConfig,
+    artifact_paths: Mapping[str, str] | None = None,
+) -> DataSourceLoader:
     """Build a DataSourceLoader from user config.
 
     The configured backend owns its own cache policy so workers can build a
     long-lived loader locally and reuse clip-local state across jobs.
+
+    Args:
+        user_config: Runtime user config.
+        artifact_paths: Clip ID to USDZ path index the parent already built. A
+            worker passes it so it does not read every artifact again.
     """
     data_source_provider_config = OmegaConf.to_object(user_config.data_source_provider)
-    provider = _build_data_source_provider(
-        user_config=user_config,
-        data_source_provider_config=data_source_provider_config,
-    )
+    if artifact_paths is None:
+        provider = _build_data_source_provider(
+            user_config=user_config,
+            data_source_provider_config=data_source_provider_config,
+        )
+    else:
+        if data_source_provider_config.usdz is None:
+            raise ValueError("An artifact index requires data_source_provider.usdz")
+        provider = ArtifactDataSourceProvider(
+            artifact_paths,
+            None,
+            smooth_trajectories=user_config.smooth_trajectories,
+            max_cache_size=data_source_provider_config.usdz.artifact_cache_size,
+        )
     loader = DataSourceLoader(provider)
     logger.info(
         "Registered %d data sources via %s",

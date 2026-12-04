@@ -5,14 +5,17 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import posixpath
 import socket
 import subprocess
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Iterator, cast
+from typing import Iterable, Iterator, cast
+from weakref import WeakSet
 
 from alpasim_utils.types import ClipDataSource, Scene
 
@@ -24,7 +27,7 @@ from .scenes import (
     resolve_scene_groups,
 )
 from .scenes.sceneset import scan_local_usdz_directory
-from .schema import AlpasimConfig, ContainerConfig, RunMethod
+from .schema import AlpasimConfig, ContainerConfig, RunMethod, RunMode
 
 logger = logging.getLogger(__name__)
 
@@ -243,9 +246,21 @@ def detect_gpus() -> int:
 def discover_gpu_allocation(run_method: RunMethod) -> tuple[int, ...]:
     """Return the ordered devices available to this Wizard invocation."""
     if run_method.is_slurm:
-        # srun exposes a step allocation; direct sbatch execution only exposes the job.
-        devices = os.environ.get("SLURM_STEP_GPUS") or os.environ["SLURM_JOB_GPUS"]
+        if run_method is RunMethod.SLURM_ENROOT:
+            # Direct Enroot selects UUIDs from the full job pool. A constrained
+            # step's GPU mask can omit devices after cgroup renumbering.
+            # salloc jobs set no SLURM_JOB_GPUS; their step must then hold the
+            # whole pool, which the length check below enforces.
+            devices = os.environ.get("SLURM_JOB_GPUS") or os.environ["SLURM_STEP_GPUS"]
+        else:
+            devices = os.environ.get("SLURM_STEP_GPUS") or os.environ["SLURM_JOB_GPUS"]
         allocation = tuple(int(device) for device in devices.split(","))
+        if run_method is RunMethod.SLURM_ENROOT and len(allocation) != int(
+            os.environ["SLURM_GPUS_ON_NODE"]
+        ):
+            raise RuntimeError(
+                "Direct Enroot Wizard requires the full job GPU allocation"
+            )
     else:
         if "CUDA_VISIBLE_DEVICES" in os.environ:
             raise RuntimeError(
@@ -298,6 +313,15 @@ class TelemetryPorts:
         return {f"runtime_worker_{idx}": port for idx, port in enumerate(self.workers)}
 
 
+def fixed_runtime_port(cfg: AlpasimConfig) -> int | None:
+    """Return the configured port for an enabled runtime server."""
+    if cfg.wizard.run_mode == RunMode.SERVER and "runtime" in (
+        cfg.wizard.run_sim_services or []
+    ):
+        return cfg.wizard.runtime_server_port
+    return None
+
+
 @dataclass
 class WizardContext:
     """Unified context for all wizard operations.
@@ -331,15 +355,31 @@ class WizardContext:
         return list(self.cfg.wizard.run_sim_services or [])
 
     @staticmethod
-    def create(cfg: AlpasimConfig) -> WizardContext:
+    def create(cfg: AlpasimConfig, stack: ExitStack) -> WizardContext:
         """Build context."""
 
         gpu_allocation = discover_gpu_allocation(cfg.wizard.run_method)
-        # Always set these basic attributes
+        claims = (
+            stack if cfg.wizard.run_method.is_slurm and not cfg.wizard.dry_run else None
+        )
+        runtime_port = fixed_runtime_port(cfg)
+        if claims is not None and runtime_port is not None:
+            if not _claim_port(runtime_port, claims):
+                raise RuntimeError(
+                    f"Wizard could not claim requested runtime TCP port {runtime_port} "
+                    f"(Slurm job {cfg.wizard.slurm_job_id}, pid {os.getpid()})"
+                )
         scene_materialization, scene_groups = fetch_scenes(cfg)
-        port_assigner = create_port_assigner(cfg.wizard.baseport)
         nr_workers = int(cfg.runtime.nr_workers)
-        # We preallocate them so they are consistent across call sites
+        runtime_started = "runtime" in (cfg.wizard.run_sim_services or [])
+        port_assigner = create_port_assigner(
+            cfg.wizard.baseport,
+            claims=claims,
+            claim_ports=(runtime_started,) * nr_workers
+            + (cfg.wizard.prometheus.start_prometheus,),
+            reserved_port=runtime_port if claims is not None else None,
+        )
+        # Keep numbers for disabled telemetry slots so config rendering stays consistent.
         telemetry_ports = TelemetryPorts(
             workers=tuple(next(port_assigner) for _ in range(nr_workers)),
             prometheus=next(port_assigner),
@@ -421,45 +461,95 @@ def _is_port_open(port: int) -> bool:
         return s.connect_ex(("localhost", port)) != 0
 
 
-def _find_next_open_port(start_port: int, max_search: int = 1000) -> int:
-    """Find the next available port starting from start_port.
+def _bind_tcp_port(port: int) -> None:
+    """Probe the wildcard address, including IPv4 on a dual-stack host."""
+    # The probe misses reusable sockets before listen(). Wizard claims cover that window.
+    try:
+        with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("::", port))
+            return
+    except OSError as exc:
+        if exc.errno not in (
+            errno.EAFNOSUPPORT,
+            errno.EPROTONOSUPPORT,
+            errno.EADDRNOTAVAIL,
+        ):
+            raise
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(("0.0.0.0", port))
 
-    Args:
-        start_port: Port number to start searching from
-        max_search: Maximum number of ports to check
 
-    Returns:
-        The next available port number
+_port_claim_sockets: WeakSet[socket.socket] = WeakSet()
 
-    Raises:
-        RuntimeError: If no available port is found within the search range
+
+def _close_inherited_port_claims() -> None:
+    # Only the launcher owns the claims. Forked workers can outlive it.
+    for claim in _port_claim_sockets:
+        with suppress(OSError):
+            claim.close()
+    _port_claim_sockets.clear()
+
+
+os.register_at_fork(after_in_child=_close_inherited_port_claims)
+
+
+def _claim_port(port: int, claims: ExitStack) -> bool:
+    with ExitStack() as candidate:
+        try:
+            claim = candidate.enter_context(
+                socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            )
+            # Register the socket before binding so a forked child can close its copy.
+            _port_claim_sockets.add(claim)
+            # The abstract socket coordinates Wizards while leaving the TCP port free.
+            claim.bind(f"\0alpasim-wizard-tcp-{port}")
+            _bind_tcp_port(port)
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                return False
+            raise
+        claims.enter_context(candidate.pop_all())
+        return True
+
+
+def create_port_assigner(
+    baseport: int,
+    *,
+    claims: ExitStack | None = None,
+    claim_ports: Iterable[bool] = (),
+    reserved_port: int | None = None,
+) -> Iterator[int]:
+    """Yield available ports, holding claims only for enabled listener slots.
+
+    Claim flags follow slot order. Later slots use claims when a stack is supplied.
     """
-    for port in range(start_port, start_port + max_search):
-        if _is_port_open(port):
-            logger.debug(f"Found available port: {port}")
-            return port
-    raise RuntimeError(
-        f"Could not find an available port in range {start_port}-{start_port + max_search - 1}"
+    max_ports = 1000
+    claim_slots = iter(claim_ports)
+    start = baseport
+    for _ in range(max_ports):
+        slot_claims = claims if next(claim_slots, True) else None
+        stop = min(start + 1000, 65536)
+        for port in range(start, stop):
+            # A connection probe cannot see the fixed runtime port's claim.
+            if port == reserved_port:
+                continue
+            available = (
+                _is_port_open(port)
+                if slot_claims is None
+                else _claim_port(port, slot_claims)
+            )
+            if available:
+                yield port
+                start = port + 1
+                break
+        else:
+            raise RuntimeError(
+                f"Could not find an available port in range {start}-{stop - 1}"
+            )
+
+    raise AssertionError(
+        f"Handed out {max_ports} different port numbers - something's fishy."
     )
-
-
-def create_port_assigner(baseport: int) -> Iterator[int]:
-    """Create an iterator over port numbers starting from the first available port >= baseport."""
-
-    def port_assigner() -> Iterator[int]:
-        ports_assigned = 0
-        max_ports = 1000
-        # Start from the first available port >= baseport
-        next_port = _find_next_open_port(baseport)
-
-        while ports_assigned < max_ports:
-            yield next_port
-            ports_assigned += 1
-            # Find the next available port after the one we just yielded
-            next_port = _find_next_open_port(next_port + 1)
-
-        raise AssertionError(
-            f"Handed out {max_ports} different port numbers - something's fishy."
-        )
-
-    return port_assigner()

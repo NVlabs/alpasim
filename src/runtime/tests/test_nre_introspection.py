@@ -197,9 +197,13 @@ async def test_prefetch_clip_loads_backend_and_reports_cache_transition(
         ),
         caplog.at_level("INFO"),
     ):
-        await prefetch_clip("gpu-0:50052", "clip-A")
+        await prefetch_clip("gpu-0:50052", "clip-A", "/scenes/clip-A.usdz")
 
     mock_stub.get_available_cameras.assert_awaited_once()
+    assert mock_stub.get_available_cameras.await_args.kwargs["metadata"] == (
+        ("x-nre-scene-url", "/scenes/clip-A.usdz"),
+        ("x-nre-scene-id", "clip-A"),
+    )
     assert "clip_id=clip-A" in caplog.text
     assert "cache_instances_before=0" in caplog.text
     assert "cache_instances_after=1" in caplog.text
@@ -237,7 +241,7 @@ async def test_prefetch_clip_skips_when_cache_instances_are_all_in_use(caplog) -
         ),
         caplog.at_level("INFO"),
     ):
-        await prefetch_clip("gpu-0:50052", "clip-next")
+        await prefetch_clip("gpu-0:50052", "clip-next", "/scenes/clip-next.usdz")
 
     mock_stub.get_available_cameras.assert_not_awaited()
     assert "cache is fully in use" in caplog.text
@@ -294,7 +298,7 @@ async def test_prefetch_clip_allows_prefetch_when_cache_capacity_is_unknown(
         ),
         caplog.at_level("INFO"),
     ):
-        await prefetch_clip("gpu-0:50052", "clip-next")
+        await prefetch_clip("gpu-0:50052", "clip-next", "/scenes/clip-next.usdz")
 
     mock_stub.get_available_cameras.assert_awaited_once()
     assert "cache is fully in use" not in caplog.text
@@ -323,7 +327,7 @@ async def test_prefetch_clip_skips_when_cache_state_is_unavailable(caplog) -> No
         ),
         caplog.at_level("WARNING"),
     ):
-        await prefetch_clip("gpu-0:50052", "clip-next")
+        await prefetch_clip("gpu-0:50052", "clip-next", "/scenes/clip-next.usdz")
 
     mock_stub.get_available_cameras.assert_not_awaited()
     assert "cache state is unavailable" in caplog.text

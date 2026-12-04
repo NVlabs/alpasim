@@ -195,6 +195,8 @@ class RouteGenerator(ABC):
                     current_position
                 )
             )
+            if len(cumulative_from_point) == 0:
+                break
             remaining_distance = cumulative_from_point[-1]
 
     @abstractmethod
@@ -366,6 +368,8 @@ class RouteGeneratorMap(RouteGenerator):
 
         # For each waypoint in the recorded rig trajectory, project to the lane center
         resolved_waypoints_in_local = []
+        projection_indices = []
+        projection_distances = []
         _current_lane = self._map.get_road_lane(best_lane_ids[0])
         for i in range(len(recorded_waypoints_in_local)):
             waypoint_in_local = recorded_waypoints_in_local[i]
@@ -373,10 +377,18 @@ class RouteGeneratorMap(RouteGenerator):
             if _current_lane.id != best_lane_ids[i]:
                 _current_lane = self._map.get_road_lane(best_lane_ids[i])
 
-            projected_point_in_local = _current_lane.center.project_onto(
-                waypoint_in_local.reshape(1, 3)
-            )[0, 0:3]
+            projected, starting_index = _current_lane.center.project_onto(
+                waypoint_in_local.reshape(1, 3), return_index=True
+            )
+            projected_point_in_local = projected[0, 0:3]
             resolved_waypoints_in_local.append(projected_point_in_local)
+            projection_indices.append(starting_index[0])
+            projection_distances.append(
+                np.linalg.norm(
+                    projected_point_in_local
+                    - _current_lane.center.points[starting_index[0], :3]
+                )
+            )
             offset = np.linalg.norm(waypoint_in_local - projected_point_in_local)
             if offset > self.OFF_MAP_THRESHOLD_M:
                 raise ValueError(
@@ -385,6 +397,15 @@ class RouteGeneratorMap(RouteGenerator):
                 )
 
         rig_waypoints_in_local = np.array(resolved_waypoints_in_local)
+        lane_ids = np.asarray(best_lane_ids)
+        lane_changes = np.flatnonzero(lane_ids[1:] != lane_ids[:-1]) + 1
+        indices = np.asarray(projection_indices)
+        distances = np.asarray(projection_distances)
+        # Keep each lane's projections in the lane's direction: a recorded car that creeps
+        # backward at a stop otherwise projects backward and folds the route back on itself.
+        for group in np.split(np.arange(len(lane_ids)), lane_changes):
+            order = np.lexsort((distances[group], indices[group]))
+            rig_waypoints_in_local[group] = rig_waypoints_in_local[group[order]]
 
         self._current_lane = _current_lane
 

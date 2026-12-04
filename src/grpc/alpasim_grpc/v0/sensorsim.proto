@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2025 NVIDIA Corporation
 
-// This file is manually kept in sync with protos in NRE (nre.grpc.protos).
 syntax = "proto3";
 
-// protobuf _messages_ automatically maintain wire compatibility with the NRE protos as long as the fields are in the same order.
-// However, _services_ are not automatically compatible unless namespaced equally.
-// For this reason this file is namespaced as `nre.grpc.protos.sensorsim` despite living in `alpasim_grpc`.
-package nre.grpc.protos.sensorsim;
+// gRPC method paths include this package name. Keep it aligned with NuRec's
+// sensorsim service and preserve the field numbers and types used on the wire.
+package nurec.grpc.protos.sensorsim;
 
 import "alpasim_grpc/v0/common.proto";
 

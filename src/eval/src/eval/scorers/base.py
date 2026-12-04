@@ -14,6 +14,9 @@ logger = logging.getLogger("alpasim_eval")
 class Scorer(ABC):
     """Abstract base class for scoring metrics."""
 
+    # Required scorers propagate failures instead of silently omitting metrics.
+    required: bool = False
+
     def __init__(self, cfg: EvalConfig) -> None:
         self.cfg = cfg
 
@@ -36,6 +39,8 @@ class ScorerGroup(Scorer):
             try:
                 results.extend(scorer.calculate(simulation_result))
             except Exception as e:
+                if scorer.required:
+                    raise
                 # We're not raising an error here because we want to continue
                 # scoring other metrics even if one metric fails.
                 logger.error(

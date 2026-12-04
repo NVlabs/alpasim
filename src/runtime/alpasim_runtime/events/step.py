@@ -84,7 +84,10 @@ class StepEvent(RecurringEvent):
             t1_us = state.unbound.first_policy_timestamp_us
             await log_actor_poses(
                 state,
-                np.array([t0_us, t1_us], dtype=np.uint64),
+                np.array(
+                    [t0_us] if t0_us == t1_us else [t0_us, t1_us],
+                    dtype=np.uint64,
+                ),
                 self.services.broadcaster,
             )
 
@@ -104,15 +107,11 @@ class InitialStepEvent(Event):
 
     async def handle(self, state: RolloutState, queue: EventQueue) -> None:
         del queue
+        t0_us = state.unbound.egomotion_context_start_us
+        t1_us = state.unbound.first_policy_timestamp_us
         await log_actor_poses(
             state,
-            np.array(
-                [
-                    state.unbound.egomotion_context_start_us,
-                    state.unbound.first_policy_timestamp_us,
-                ],
-                dtype=np.uint64,
-            ),
+            np.array([t0_us] if t0_us == t1_us else [t0_us, t1_us], dtype=np.uint64),
             self.services.broadcaster,
         )
         state.step_context = StepContext()

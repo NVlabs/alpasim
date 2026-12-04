@@ -33,7 +33,7 @@ defines:
   trafficsim_models: "${defines.filesystem}/trafficsim-models"
   route_data: "${repo-relative:'data/empty-route'}" # Recorded-navigation groups select their data root
 
-  renderer_entrypoint: "/app/internal/scripts/pycena/runtime/pycena_nrm_full"
+  renderer_entrypoint: "/app/run"
   nre_max_workers: 4
   # Maximum backends a single clip ID may occupy inside one NRE server
   # (concurrent rollouts of the same clip each check out a backend; one render
@@ -154,7 +154,7 @@ scenes:
 services:
   # \/ renderer defaults to NRE. It can be overridden with another renderer implementation.
   renderer:
-    image: nvcr.io/nvidia/nre/nre-ga:26.04
+    image: nvcr.io/nvidia/nre/nurec-ga:26.10.00
     external_image: true
     # \/ volumes lets us mount host (ORD/local) containers to the running container
     volumes:
@@ -176,9 +176,7 @@ services:
       - "serve-grpc"
       - "--port={port}" # {port} is a wizard-generated unique variable which enumerates {baseport}, {baseport+1}, ...
       - "--host=0.0.0.0" # the default container IP
-      - "--artifact-glob=/mnt/nre-data/{sceneset}/**/*.usdz"
       - "--egocar-hood-dir=/mnt/ego-hoods"
-      - "--no-enable-nrend"
       - "--download-cache-dir /tmp/nre-cache-dir" # unused
       - "--cache-size=${defines.nre_cache_size}" # as a rule of thumb n_concurrent_rollouts + 1 allows to avoid premature evictions
       - "--max-workers=${defines.nre_max_workers}"
@@ -213,7 +211,6 @@ services:
       - "uv run physics_server"
       - "--host=0.0.0.0" # again, default container IP
       - "--port={port}" # arbitrary, needs to be updated in runtime-config.yaml
-      - "--artifact-glob=/mnt/nre-data/{sceneset}/**/*.usdz"
       - "--use-ground-mesh=true"
       - "--cache-size=${defines.physics_cache_size}" # should match or exceed concurrent clips to avoid cache thrashing
       - "--log-level=${wizard.log_level}"
@@ -279,6 +276,10 @@ runtime:
 
   # Number of times to retry a rollout after a failed attempt.
   max_rollout_retries: 2
+
+  # Evaluation processes shared by all workers of the runtime. null starts one per
+  # consumer of every worker, about one per concurrent rollout.
+  eval_processes: null
 
   # Data-source provider configuration for a single backend family.
   data_source_provider:
@@ -440,6 +441,14 @@ eval:
     enabled: True
     progress_saturation_threshold: 0.8 # f(progress_clipped_rel) = min(1.0, progress_clipped_rel / progress_saturation_threshold)
     min_gt_distance_for_full_score_m: 5.0 # GT distance traveled must be greater than this number to consider progress in the score
+
+  online_map:
+    directory: null # Online-map sidecar directory. null: static USDZ maps only. Set: a scene's sidecar takes precedence over its static map (see eval OnlineMapConfig)
+
+  candidate_trajectories:
+    enabled: false # Score every sampled plan of every decision; the series travel only in the rollout return
+    offroad_cushion_m: 0.0
+    offroad_cushion_ramp_s: 1.0
 
   video:
     render_video: True

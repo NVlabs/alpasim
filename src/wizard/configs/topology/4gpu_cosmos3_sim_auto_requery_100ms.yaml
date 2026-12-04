@@ -1,0 +1,20 @@
+# @package _global_
+# One 4× GB300 node. Start two generator/Ludus pairs and one policy worker
+# per GPU. Use --cadence requery on the launcher.
+
+defaults:
+  - 4gpu_cosmos3_sim_auto
+  - _self_
+  - override /chunking: cosmos3_sim_auto_requery_100ms
+
+wizard:
+  external_services:
+    renderer:
+      - 127.0.0.1:16150
+      - 127.0.0.1:16152
+      - 127.0.0.1:16154
+      - 127.0.0.1:16156
+      - 127.0.0.1:16158
+      - 127.0.0.1:16160
+      - 127.0.0.1:16162
+      - 127.0.0.1:16164
