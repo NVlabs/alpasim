@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3a75ba12-03c4-45b3-bbff-25237729cb3a@t0=AUTO": {
+      "artifact_id": "349a724a-a4bf-48a9-86dd-387385138160",
+      "controls": [
+        {
+          "id": "34039864-41581562",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              251.00401306152344,
+              -35.49428939819336
+            ],
+            [
+              250.46063232421875,
+              -38.53519821166992
+            ]
+          ],
+          "elevation_m": -13.936794757843018,
+          "approach_heading_rad": -0.17682399727728088,
+          "source": "The forward-facing head for the dedicated left-turn pocket shows red on approach and the lower green indication first lights at frame 252. Both heads resolve as green left arrows nearer the painted stop stripe. The heads are obscured or unresolved at the start.",
+          "signals": [
+            {
+              "start_us": 2442660278873,
+              "end_us": 2442663345544,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "left"
+            },
+            {
+              "start_us": 2442663345544,
+              "end_us": 2442674935304,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

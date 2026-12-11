@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-984b2242-ddb6-4c71-b98a-8cc87972d974@t0=AUTO": {
+      "artifact_id": "5f960674-1fad-440d-ab10-ff32cd4b7f4f",
+      "controls": [
+        {
+          "id": "72006231-72073374",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              109.82373046875,
+              -3.8036961555480957
+            ],
+            [
+              109.52753448486328,
+              -6.971669673919678
+            ]
+          ],
+          "elevation_m": 0.22146467119455338,
+          "approach_heading_rad": -0.09322596821094466,
+          "source": "Three linked signal heads show green for the through lane from the beginning of the approach through the crossing. The clip-wide green label carries the last visible indication forward once these heads leave the front camera, per scene review.",
+          "signals": [
+            {
+              "start_us": 4799337983729,
+              "end_us": 4799357983730,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

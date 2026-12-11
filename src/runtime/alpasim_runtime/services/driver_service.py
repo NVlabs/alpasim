@@ -7,11 +7,15 @@ from __future__ import annotations
 
 import logging
 import random
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from typing import Type
 
 import numpy as np
 from alpasim_grpc.v0.common_pb2 import DynamicState
 from alpasim_grpc.v0.egodriver_pb2 import (
+    CameraBufferGrant,
+    CameraBufferRequest,
     DriveRequest,
     DriveResponse,
     DriveSessionCloseRequest,
@@ -26,6 +30,7 @@ from alpasim_grpc.v0.egodriver_pb2 import (
 )
 from alpasim_grpc.v0.egodriver_pb2_grpc import EgodriverServiceStub
 from alpasim_grpc.v0.logging_pb2 import LogEntry
+from alpasim_runtime.image_transport import validate_image_transport
 from alpasim_runtime.nav_route import NavInstruction, NavStatus
 from alpasim_runtime.services.service_base import ServiceBase, SessionInfo
 from alpasim_runtime.services.session_configs import DriverSessionConfig
@@ -78,8 +83,15 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
     submitting sensor observations and receiving driving decisions.
     """
 
-    def __init__(self, address: str, skip: bool = False) -> None:
+    def __init__(
+        self, address: str, skip: bool = False, *, image_transport_profile: str = ""
+    ) -> None:
         super().__init__(address=address, skip=skip)
+        self.image_transport_profile = validate_image_transport(image_transport_profile)
+        self._quarantine_pool = False
+        self._pending_buffer_operations = 0
+        if self.image_transport_profile and skip:
+            raise ValueError("Reference transport cannot skip its driver")
 
     @property
     def stub_class(self) -> Type[EgodriverServiceStub]:
@@ -87,6 +99,7 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
 
     async def _initialize_session(self, session_info: SessionInfo) -> None:
         """Initialize driver session after gRPC connection is established."""
+        self._quarantine_pool = False
         cfg = session_info.session_config
         if not isinstance(cfg, DriverSessionConfig):
             raise TypeError(
@@ -115,6 +128,7 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
             # EgoDriver's wire schema names the debug identity scene_id.
             debug_info=DriveSessionRequest.DebugInfo(scene_id=scene_key),
             rollout_spec=rollout_spec,
+            image_transport_profile=self.image_transport_profile,
         )
 
         await session_info.broadcaster.broadcast(
@@ -128,12 +142,51 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
             "start_session", "driver", self.stub.start_session, request
         )
 
+    @contextmanager
+    def camera_buffer_operation(self) -> Iterator[None]:
+        """An ambiguous grant, render or observation quarantines this pool."""
+        if self._quarantine_pool:
+            raise RuntimeError(
+                "Previous camera buffer operation has an unknown outcome"
+            )
+        self._pending_buffer_operations += 1
+        try:
+            yield
+        except BaseException:
+            self._quarantine_pool = True
+            raise
+        finally:
+            self._pending_buffer_operations -= 1
+
+    async def prepare_camera_buffers(
+        self, request: CameraBufferRequest
+    ) -> CameraBufferGrant:
+        """Ask the owner for capacity and a completed release for this exposure."""
+        if (
+            not self.image_transport_profile
+            or request.session_uuid != self._require_session_info().uuid
+        ):
+            raise ValueError(
+                "Camera buffer request outside the admitted driver session"
+            )
+        return await profiled_rpc_call(
+            "prepare_camera_buffers",
+            "driver",
+            self.stub.prepare_camera_buffers,
+            request,
+            timeout=30,
+        )
+
     async def _cleanup_session(self, session_info: SessionInfo) -> None:
         """Clean up driver session."""
         if self.skip:
             return
 
-        close_request = DriveSessionCloseRequest(session_uuid=session_info.uuid)
+        close_request = DriveSessionCloseRequest(
+            session_uuid=session_info.uuid,
+            quarantine_camera_pool=self._quarantine_pool
+            or self._pending_buffer_operations > 0,
+        )
         await profiled_rpc_call(
             "close_session", "driver", self.stub.close_session, close_request
         )
@@ -141,6 +194,12 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
     async def submit_image(self, image: ImageWithMetadata) -> None:
         """Submit an image observation for the current session."""
         session_info = self._require_session_info()
+        if image.image_reference is not None and image.image_bytes:
+            raise ValueError(
+                "image bytes and a storage reference are mutually exclusive"
+            )
+        if (image.image_reference is not None) != bool(self.image_transport_profile):
+            raise ValueError("Camera image does not match the admitted transport")
         request = RolloutCameraImage(
             session_uuid=session_info.uuid,
             camera_image=RolloutCameraImage.CameraImage(
@@ -151,17 +210,27 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
             ),
         )
 
-        await session_info.broadcaster.broadcast(LogEntry(driver_camera_image=request))
+        if image.image_reference is not None:
+            request.camera_image.image_reference.CopyFrom(image.image_reference)
 
-        if self.skip:
-            return
+        with (
+            self.camera_buffer_operation()
+            if image.image_reference is not None
+            else nullcontext()
+        ):
+            await session_info.broadcaster.broadcast(
+                LogEntry(driver_camera_image=request)
+            )
 
-        await profiled_rpc_call(
-            "submit_image_observation",
-            "driver",
-            self.stub.submit_image_observation,
-            request,
-        )
+            if self.skip:
+                return
+
+            await profiled_rpc_call(
+                "submit_image_observation",
+                "driver",
+                self.stub.submit_image_observation,
+                request,
+            )
 
     async def submit_trajectory(
         self,

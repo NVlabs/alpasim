@@ -67,8 +67,8 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
             raise ValueError("Alpamayo 2 Edge does not support navigation CFG")
         if model_cfg.diffusion_expert_cuda_graph:
             raise ValueError("This Edge adapter uses eager inference, not CUDA graphs")
-        if model_cfg.trajectory_candidate_microbatch_size is not None:
-            raise ValueError("Edge candidate microbatching is not implemented")
+        if model_cfg.plan_microbatch_size is not None:
+            raise ValueError("Edge plan microbatching is not implemented")
         if model_cfg.image_decode_device != "cpu":
             raise ValueError("Edge input preparation requires image_decode_device=cpu")
         return cls(model_cfg, device)
@@ -86,7 +86,7 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
             self._strategy != TrajectorySelectionStrategy.ALWAYS_FIRST
             and model_cfg.num_trajectory_samples < 2
         ):
-            raise ValueError("Trajectory selection needs at least two candidates")
+            raise ValueError("Trajectory selection needs at least two plans")
         if (
             self._selection.max_num_distance_points < 1
             or self._selection.skip_first_n_distance_points < 0
@@ -232,8 +232,8 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
             t0_us + np.arange(1, positions.shape[1] + 1, dtype=np.uint64) * 100_000
         )
         selected = select_trajectory(
-            candidate_positions=positions,
-            candidate_timestamps_us=timestamps,
+            plan_positions=positions,
+            plan_timestamps_us=timestamps,
             previous_plan_in_local=prediction_input.previous_plan,
             pose_local_to_rig_t0=prepared["origin"],
             strategy=self._strategy,
@@ -241,8 +241,8 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
             skip_first_n_distance_points=self._selection.skip_first_n_distance_points,
         )
         return ModelPrediction(
-            candidate_positions=positions,
-            candidate_rotations=rotations,
+            plan_positions=positions,
+            plan_rotations=rotations,
             selected_index=selected,
             reasoning_text=(
                 str(extra["cot"][0, 0, selected]) if "cot" in extra else None

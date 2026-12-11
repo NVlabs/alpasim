@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2f8004f7-2f86-4b8a-861b-816a44d0da85@t0=AUTO": {
+      "artifact_id": "0dced10a-97cc-4e86-87ad-9a8698ecbd97",
+      "controls": [
+        {
+          "id": "17738512-18038759",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              77.45263671875,
+              -0.9300928115844727
+            ],
+            [
+              77.26142883300781,
+              -4.234272003173828
+            ]
+          ],
+          "approach_heading_rad": -0.05780403115612471,
+          "elevation_m": 0.24629958719015121,
+          "source": "The three lane-linked left arrows stay red throughout the clip. The marked left-turn pocket and the signal direction are visible in both cameras.",
+          "signals": [
+            {
+              "start_us": 7913608000,
+              "end_us": 7933586270,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "delineated-traffic-island",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              11.8146,
+              -2.5289
+            ],
+            [
+              19.1541,
+              -2.5808
+            ],
+            [
+              23.0832,
+              -2.5743
+            ],
+            [
+              31.8994,
+              -2.6568
+            ],
+            [
+              42.1558,
+              -2.8779
+            ],
+            [
+              55.0034,
+              -3.4245
+            ],
+            [
+              63.6262,
+              -3.8569
+            ],
+            [
+              76.0097,
+              -4.7645
+            ],
+            [
+              75.6646,
+              -7.0166
+            ],
+            [
+              64.146,
+              -6.5765
+            ],
+            [
+              54.1424,
+              -6.0478
+            ],
+            [
+              42.2663,
+              -5.6197
+            ],
+            [
+              31.9269,
+              -5.4833
+            ],
+            [
+              23.1777,
+              -5.1832
+            ],
+            [
+              18.877,
+              -5.0025
+            ],
+            [
+              12.2362,
+              -4.6806
+            ]
+          ],
+          "start_us": 7913666418,
+          "end_us": 7923319630,
+          "elevation_m": 0.16520036273776814,
+          "source": "Two rows of striped posts enclose the temporary island. Its road boundary follows the observed centers of eight left and eight right weighted feet up to the intersection approach."
+        }
+      ]
+    }
+  }
+}

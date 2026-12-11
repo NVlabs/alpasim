@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-8e9691d4-0a0b-44bd-88c9-316ef126b10a@t0=AUTO": {
+      "artifact_id": "51ba3f1b-3867-4450-beed-9f58b9d322ff",
+      "controls": [
+        {
+          "id": "16476141-84976521",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              125.9436264038086,
+              51.77410125732422
+            ],
+            [
+              127.82225799560547,
+              49.4798583984375
+            ]
+          ],
+          "elevation_m": -0.8323083221912384,
+          "approach_heading_rad": 0.6861272338894363,
+          "source": "The lower green lamp becomes discernible on approach beside the raised median and stays visible through the crossing.",
+          "signals": [
+            {
+              "start_us": 9269653114,
+              "end_us": 9286486421,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

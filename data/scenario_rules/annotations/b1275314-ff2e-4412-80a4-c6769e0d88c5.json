@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-b12fa656-9a2f-4cc1-8c92-c30046f4904e@t0=AUTO": {
+      "artifact_id": "b1275314-ff2e-4412-80a4-c6769e0d88c5",
+      "controls": [
+        {
+          "id": "21048618-21239533",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              45.29623031616211,
+              1.7475892305374146
+            ],
+            [
+              45.35615921020508,
+              -1.033407211303711
+            ]
+          ],
+          "elevation_m": 0.40889088809490204,
+          "approach_heading_rad": 0.021546097352547738,
+          "source": "The governing heads show red, then simultaneous red and amber before the lower green lamps come on. A neighboring intermittent amber lamp remains distinct.",
+          "signals": [
+            {
+              "start_us": 12458433000,
+              "end_us": 12461968681,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 12461968681,
+              "end_us": 12462968684,
+              "state": "red_yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 12462968684,
+              "end_us": 12473268681,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

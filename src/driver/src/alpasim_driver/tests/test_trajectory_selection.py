@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 NVIDIA Corporation
 
-"""Tests for selecting one of several sampled trajectory candidates."""
+"""Tests for selecting one of several sampled plans."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _waypoint_timestamps(t0_us: int, num_waypoints: int = NUM_WAYPOINTS) -> np.n
     return t0_us + np.arange(1, num_waypoints + 1, dtype=np.uint64) * STEP_US
 
 
-def _straight_candidate(
+def _straight_plan(
     lateral_offset: float,
     speed_m_s: float = 10.0,
     num_waypoints: int = NUM_WAYPOINTS,
@@ -52,17 +52,17 @@ def _identity_rotations(num_waypoints: int = NUM_WAYPOINTS) -> np.ndarray:
     return np.tile(np.eye(3), (num_waypoints, 1, 1))
 
 
-def _plan(candidate: np.ndarray, t0_us: int, pose_local_to_rig_t0: Pose) -> Trajectory:
+def _plan(waypoints: np.ndarray, t0_us: int, pose_local_to_rig_t0: Pose) -> Trajectory:
     return plan_in_local_frame(
-        candidate,
-        _identity_rotations(len(candidate)),
-        _waypoint_timestamps(t0_us, len(candidate)),
+        waypoints,
+        _identity_rotations(len(waypoints)),
+        _waypoint_timestamps(t0_us, len(waypoints)),
         pose_local_to_rig_t0,
     )
 
 
 def _select(
-    candidates: np.ndarray,
+    plans: np.ndarray,
     strategy: TrajectorySelectionStrategy,
     *,
     previous_plan: Trajectory | None,
@@ -72,8 +72,8 @@ def _select(
     skip_first_n_distance_points: int = 0,
 ) -> int:
     return select_trajectory(
-        candidate_positions=candidates,
-        candidate_timestamps_us=_waypoint_timestamps(t0_us, candidates.shape[1]),
+        plan_positions=plans,
+        plan_timestamps_us=_waypoint_timestamps(t0_us, plans.shape[1]),
         previous_plan_in_local=previous_plan,
         pose_local_to_rig_t0=pose_local_to_rig_t0 or Pose.identity(),
         strategy=strategy,
@@ -84,12 +84,12 @@ def _select(
 
 class TestAlwaysFirst:
     def test_ignores_previous_plan(self) -> None:
-        candidates = np.stack([_straight_candidate(3.0), _straight_candidate(0.0)])
-        previous_plan = _plan(_straight_candidate(0.0), 4_000_000, Pose.identity())
+        plans = np.stack([_straight_plan(3.0), _straight_plan(0.0)])
+        previous_plan = _plan(_straight_plan(0.0), 4_000_000, Pose.identity())
 
         assert (
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.ALWAYS_FIRST,
                 previous_plan=previous_plan,
             )
@@ -98,7 +98,7 @@ class TestAlwaysFirst:
 
 
 class TestClosestToPreviousPlan:
-    """Both distance strategies score candidates against the previous plan."""
+    """Both distance strategies score plans against the previous plan."""
 
     @pytest.mark.parametrize(
         "strategy",
@@ -107,12 +107,12 @@ class TestClosestToPreviousPlan:
             TrajectorySelectionStrategy.CLOSEST_LATERAL,
         ],
     )
-    def test_first_cycle_selects_first_candidate(
+    def test_first_cycle_selects_first_plan(
         self, strategy: TrajectorySelectionStrategy
     ) -> None:
-        candidates = np.stack([_straight_candidate(3.0), _straight_candidate(0.0)])
+        plans = np.stack([_straight_plan(3.0), _straight_plan(0.0)])
 
-        assert _select(candidates, strategy, previous_plan=None) == 0
+        assert _select(plans, strategy, previous_plan=None) == 0
 
     @pytest.mark.parametrize(
         "strategy",
@@ -121,35 +121,35 @@ class TestClosestToPreviousPlan:
             TrajectorySelectionStrategy.CLOSEST_LATERAL,
         ],
     )
-    def test_selects_candidate_matching_previous_plan(
+    def test_selects_plan_matching_previous_plan(
         self, strategy: TrajectorySelectionStrategy
     ) -> None:
-        candidates = np.stack(
+        plans = np.stack(
             [
-                _straight_candidate(3.0),
-                _straight_candidate(-2.0),
-                _straight_candidate(0.2),
+                _straight_plan(3.0),
+                _straight_plan(-2.0),
+                _straight_plan(0.2),
             ]
         )
-        previous_plan = _plan(_straight_candidate(0.0), 4_500_000, Pose.identity())
+        previous_plan = _plan(_straight_plan(0.0), 4_500_000, Pose.identity())
 
-        assert _select(candidates, strategy, previous_plan=previous_plan) == 2
+        assert _select(plans, strategy, previous_plan=previous_plan) == 2
 
     def test_previous_plan_is_compared_in_the_current_rig_frame(self) -> None:
         """The previous plan is stored in the local frame and must be moved back.
 
         The ego has driven 5 m and turned left since the previous cycle, so the
-        previous plan runs to the right of the current heading and the candidate
+        previous plan runs to the right of the current heading and the plan
         with a matching right-hand offset wins.
         """
         previous_plan = _plan(
-            _straight_candidate(0.0), 4_000_000, pose_local_to_rig_t0=Pose.identity()
+            _straight_plan(0.0), 4_000_000, pose_local_to_rig_t0=Pose.identity()
         )
-        candidates = np.stack([_straight_candidate(0.0), _straight_candidate(-3.0)])
+        plans = np.stack([_straight_plan(0.0), _straight_plan(-3.0)])
 
         assert (
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_3D,
                 previous_plan=previous_plan,
                 t0_us=5_000_000,
@@ -159,20 +159,20 @@ class TestClosestToPreviousPlan:
         )
 
     def test_lateral_strategy_ignores_longitudinal_distance(self) -> None:
-        """A slower candidate on the previous path beats a faster one beside it."""
+        """A slower plan on the previous path beats a faster one beside it."""
         previous_plan = _plan(
-            _straight_candidate(0.0, speed_m_s=10.0), 4_500_000, Pose.identity()
+            _straight_plan(0.0, speed_m_s=10.0), 4_500_000, Pose.identity()
         )
-        candidates = np.stack(
+        plans = np.stack(
             [
-                _straight_candidate(0.0, speed_m_s=4.0),
-                _straight_candidate(1.5, speed_m_s=10.0),
+                _straight_plan(0.0, speed_m_s=4.0),
+                _straight_plan(1.5, speed_m_s=10.0),
             ]
         )
 
         assert (
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_LATERAL,
                 previous_plan=previous_plan,
             )
@@ -180,7 +180,7 @@ class TestClosestToPreviousPlan:
         )
         assert (
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_3D,
                 previous_plan=previous_plan,
             )
@@ -189,18 +189,18 @@ class TestClosestToPreviousPlan:
 
     def test_distance_window_restricts_the_compared_waypoints(self) -> None:
         """Only waypoints inside the window influence the choice."""
-        previous_plan = _plan(_straight_candidate(0.0), 4_500_000, Pose.identity())
-        # Candidate 0 matches the previous plan early then diverges; candidate 1
+        previous_plan = _plan(_straight_plan(0.0), 4_500_000, Pose.identity())
+        # Plan 0 matches the previous plan early then diverges; plan 1
         # does the opposite.
-        early_match = _straight_candidate(0.0)
+        early_match = _straight_plan(0.0)
         early_match[5:, 1] = 4.0
-        late_match = _straight_candidate(4.0)
+        late_match = _straight_plan(4.0)
         late_match[5:, 1] = 0.0
-        candidates = np.stack([early_match, late_match])
+        plans = np.stack([early_match, late_match])
 
         assert (
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_LATERAL,
                 previous_plan=previous_plan,
                 max_num_distance_points=5,
@@ -209,7 +209,7 @@ class TestClosestToPreviousPlan:
         )
         assert (
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_LATERAL,
                 previous_plan=previous_plan,
                 skip_first_n_distance_points=5,
@@ -219,26 +219,26 @@ class TestClosestToPreviousPlan:
 
     def test_rejects_previous_plan_that_barely_overlaps(self) -> None:
         t0_us = 5_000_000
-        candidates = np.stack([_straight_candidate(0.0), _straight_candidate(3.0)])
-        # The previous plan ends just after the candidates start.
+        plans = np.stack([_straight_plan(0.0), _straight_plan(3.0)])
+        # The previous plan ends just after the plans start.
         previous_t0_us = t0_us - (NUM_WAYPOINTS - MIN_OVERLAP_STEPS + 1) * STEP_US
-        previous_plan = _plan(_straight_candidate(0.0), previous_t0_us, Pose.identity())
+        previous_plan = _plan(_straight_plan(0.0), previous_t0_us, Pose.identity())
 
-        with pytest.raises(ValueError, match="overlaps the current candidates"):
+        with pytest.raises(ValueError, match="overlaps the current plans"):
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_3D,
                 previous_plan=previous_plan,
                 t0_us=t0_us,
             )
 
     def test_rejects_previous_plan_from_the_future(self) -> None:
-        candidates = np.stack([_straight_candidate(0.0), _straight_candidate(3.0)])
-        previous_plan = _plan(_straight_candidate(0.0), 6_000_000, Pose.identity())
+        plans = np.stack([_straight_plan(0.0), _straight_plan(3.0)])
+        previous_plan = _plan(_straight_plan(0.0), 6_000_000, Pose.identity())
 
         with pytest.raises(ValueError, match="planning time must advance"):
             _select(
-                candidates,
+                plans,
                 TrajectorySelectionStrategy.CLOSEST_3D,
                 previous_plan=previous_plan,
                 t0_us=5_000_000,
@@ -254,7 +254,7 @@ class TestSessionPlanHandoff:
         def __init__(self) -> None:
             self.seen_previous_plans: list[Trajectory | None] = []
             self.plans = [
-                _plan(_straight_candidate(0.0), t0_us, Pose.identity())
+                _plan(_straight_plan(0.0), t0_us, Pose.identity())
                 for t0_us in (1_000_000, 2_000_000)
             ]
 
@@ -262,8 +262,8 @@ class TestSessionPlanHandoff:
             self.seen_previous_plans.extend(inp.previous_plan for inp in inputs)
             return [
                 ModelPrediction(
-                    candidate_positions=np.zeros((1, 0, 3)),
-                    candidate_rotations=np.zeros((1, 0, 3, 3)),
+                    plan_positions=np.zeros((1, 0, 3)),
+                    plan_rotations=np.zeros((1, 0, 3, 3)),
                     selected_plan=self.plans[len(self.seen_previous_plans) - 1],
                 )
                 for _ in inputs
@@ -304,17 +304,17 @@ class TestSessionPlanHandoff:
 
 class TestPlanInLocalFrame:
     def test_places_waypoints_relative_to_the_rig_pose(self) -> None:
-        candidate = _straight_candidate(0.0, num_waypoints=4)
+        waypoints = _straight_plan(0.0, num_waypoints=4)
         # Rig heading 90 degrees left of the local x axis, 10 m along y.
         pose_local_to_rig_t0 = _yaw_pose(0.0, 10.0, yaw=np.pi / 2)
 
-        plan = _plan(candidate, 1_000_000, pose_local_to_rig_t0)
+        plan = _plan(waypoints, 1_000_000, pose_local_to_rig_t0)
 
         # Forward motion in the rig frame becomes +y motion in the local frame.
         np.testing.assert_allclose(plan.positions[:, 0], 0.0, atol=1e-5)
         np.testing.assert_allclose(
-            plan.positions[:, 1], 10.0 + candidate[:, 0], atol=1e-4
+            plan.positions[:, 1], 10.0 + waypoints[:, 0], atol=1e-4
         )
         np.testing.assert_array_equal(
-            plan.timestamps_us, _waypoint_timestamps(1_000_000, len(candidate))
+            plan.timestamps_us, _waypoint_timestamps(1_000_000, len(waypoints))
         )

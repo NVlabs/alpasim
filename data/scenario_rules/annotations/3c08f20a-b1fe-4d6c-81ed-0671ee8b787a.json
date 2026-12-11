@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-ec7ca221-f28a-4b73-a397-b804a101a1b9@t0=AUTO": {
+      "artifact_id": "3c08f20a-b1fe-4d6c-81ed-0671ee8b787a",
+      "controls": [
+        {
+          "id": "42800880-57231019",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              103.80127716064453,
+              4.676168918609619
+            ],
+            [
+              104.0898666381836,
+              1.1482571363449097
+            ]
+          ],
+          "elevation_m": 0.17971424013376236,
+          "approach_heading_rad": 0.08162005331714141,
+          "source": "The tunnel through signal shows green, including in the opening telephoto view, until ego draws level with the heads.",
+          "signals": [
+            {
+              "start_us": 3682658000,
+              "end_us": 3693720211,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

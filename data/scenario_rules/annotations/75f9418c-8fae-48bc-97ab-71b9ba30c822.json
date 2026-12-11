@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3ce13eed-f97b-4c37-8716-a590569fab77@t0=AUTO": {
+      "artifact_id": "75f9418c-8fae-48bc-97ab-71b9ba30c822",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-3ce13eed",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              23.287,
+              -15.9487
+            ],
+            [
+              23.0068,
+              -31.4912
+            ],
+            [
+              22.2942,
+              -38.7209
+            ],
+            [
+              21.1021,
+              -52.9981
+            ],
+            [
+              20.0847,
+              -52.9296
+            ],
+            [
+              21.2767,
+              -38.6527
+            ],
+            [
+              21.9893,
+              -31.4224
+            ],
+            [
+              22.2676,
+              -15.916
+            ]
+          ],
+          "start_us": 4383524050,
+          "end_us": 4403457376,
+          "elevation_m": 0.8384133567191661,
+          "source": "Water-filled barriers cordon off a continuous stretch of the right-hand frontage and pavement."
+        }
+      ]
+    }
+  }
+}

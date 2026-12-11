@@ -1,0 +1,329 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-d52a8f79-c6cc-4a47-b595-f0f431d28de8@t0=AUTO": {
+      "artifact_id": "e335d34c-17c3-46ed-aec1-69129b7e6642",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-d52a8f79",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              72.3782,
+              -5.4024
+            ],
+            [
+              81.9962,
+              -6.5191
+            ],
+            [
+              113.8232,
+              -11.7324
+            ],
+            [
+              163.5309,
+              -21.3934
+            ],
+            [
+              173.8685,
+              -23.2358
+            ],
+            [
+              173.8109,
+              -23.5709
+            ],
+            [
+              163.4717,
+              -21.7282
+            ],
+            [
+              113.7675,
+              -12.0675
+            ],
+            [
+              81.9538,
+              -6.8564
+            ],
+            [
+              72.3418,
+              -5.7405
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": 0.22303692003004252,
+          "source": "Striped nighttime markers directly beside the continuous concrete divider. Only the strip immediately behind the measured feet and against the divider is included. Ends before the concrete gives way to an open side road."
+        },
+        {
+          "id": "survey-d52a8f79-left-work-board-01",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              80.4502,
+              2.2726
+            ],
+            [
+              80.6492,
+              2.2528
+            ],
+            [
+              80.669,
+              2.4518
+            ],
+            [
+              80.47,
+              2.4716
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": 0.1909,
+          "source": "Separate illuminated work-zone delineator feet along the left side of the main carriageway, surveyed with the newly available opposite-side camera. The open gaps have no closure."
+        },
+        {
+          "id": "survey-d52a8f79-left-work-board-02",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              102.4227,
+              -0.676
+            ],
+            [
+              102.6209,
+              -0.7029
+            ],
+            [
+              102.6479,
+              -0.5048
+            ],
+            [
+              102.4497,
+              -0.4779
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": 0.1589,
+          "source": "Separate illuminated work-zone delineator feet along the left side of the main carriageway, surveyed with the newly available opposite-side camera. The open gaps have no closure."
+        },
+        {
+          "id": "survey-d52a8f79-left-work-board-09",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              259.9418,
+              -25.7024
+            ],
+            [
+              260.1407,
+              -25.7231
+            ],
+            [
+              260.1614,
+              -25.5242
+            ],
+            [
+              259.9625,
+              -25.5035
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": -0.08,
+          "source": "Separate illuminated work-zone delineator feet along the left side of the main carriageway, surveyed with the newly available opposite-side camera. The open gaps have no closure."
+        },
+        {
+          "id": "survey-d52a8f79-left-work-board-10",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              268.898,
+              -26.3304
+            ],
+            [
+              269.0968,
+              -26.3526
+            ],
+            [
+              269.119,
+              -26.1538
+            ],
+            [
+              268.9202,
+              -26.1316
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": -0.184,
+          "source": "Separate illuminated work-zone delineator feet along the left side of the main carriageway, surveyed with the newly available opposite-side camera. The open gaps have no closure."
+        },
+        {
+          "id": "survey-d52a8f79-left-work-board-11",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              307.9136,
+              -31.3111
+            ],
+            [
+              308.1119,
+              -31.337
+            ],
+            [
+              308.1378,
+              -31.1387
+            ],
+            [
+              307.9395,
+              -31.1128
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": -0.5015,
+          "source": "Separate illuminated work-zone delineator feet along the left side of the main carriageway, surveyed with the newly available opposite-side camera. The open gaps have no closure."
+        },
+        {
+          "id": "d52a8f79-left-divider",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              225.8786,
+              -21.5475
+            ],
+            [
+              225.855,
+              -21.7461
+            ],
+            [
+              225.6564,
+              -21.7225
+            ],
+            [
+              225.668289,
+              -21.622455
+            ],
+            [
+              204.464781,
+              -18.941254
+            ],
+            [
+              204.4487,
+              -19.0431
+            ],
+            [
+              204.2511,
+              -19.0119
+            ],
+            [
+              204.266578,
+              -18.913874
+            ],
+            [
+              194.794686,
+              -17.49432
+            ],
+            [
+              194.7782,
+              -17.5944
+            ],
+            [
+              194.5809,
+              -17.5619
+            ],
+            [
+              194.597182,
+              -17.463056
+            ],
+            [
+              177.070149,
+              -14.540549
+            ],
+            [
+              177.0527,
+              -14.6399
+            ],
+            [
+              176.8557,
+              -14.6053
+            ],
+            [
+              176.873176,
+              -14.505796
+            ],
+            [
+              159.372122,
+              -11.247704
+            ],
+            [
+              159.354,
+              -11.3459
+            ],
+            [
+              159.1573,
+              -11.3096
+            ],
+            [
+              159.175566,
+              -11.210622
+            ],
+            [
+              121.933549,
+              -4.09178
+            ],
+            [
+              121.918,
+              -4.1876
+            ],
+            [
+              121.7206,
+              -4.1556
+            ],
+            [
+              121.7526,
+              -3.9584
+            ],
+            [
+              121.854062,
+              -3.974848
+            ],
+            [
+              121.88787,
+              -3.797979
+            ],
+            [
+              159.325946,
+              -10.954299
+            ],
+            [
+              177.020154,
+              -14.248359
+            ],
+            [
+              194.740249,
+              -17.203051
+            ],
+            [
+              204.402616,
+              -18.651171
+            ],
+            [
+              225.802627,
+              -21.357212
+            ],
+            [
+              225.780045,
+              -21.535789
+            ]
+          ],
+          "start_us": 44926994297,
+          "end_us": 44946914832,
+          "elevation_m": 0.1773,
+          "source": "Across six surveyed uprights the lateral camera shows a continuous left divider. Its road-facing strip is scored once. The initial taper and later change of roadside geometry are outside this strip."
+        }
+      ]
+    }
+  }
+}

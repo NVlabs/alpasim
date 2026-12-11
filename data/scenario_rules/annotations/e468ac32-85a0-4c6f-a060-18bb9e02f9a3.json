@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-f005ac5f-e919-4255-b9f9-acf6720015f1@t0=AUTO": {
+      "artifact_id": "e468ac32-85a0-4c6f-a060-18bb9e02f9a3",
+      "controls": [
+        {
+          "id": "xodr-stopline-1043-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              112.04726503359511,
+              12.484875804259808
+            ],
+            [
+              111.8538058264466,
+              9.453777197319202
+            ]
+          ],
+          "elevation_m": -0.2386105603513834,
+          "approach_heading_rad": -0.06373832738999176,
+          "source": "Original front-wide and telephoto source review. The three target XML heads show their upper red lamps. The lane-specific bar sits directly before the crossing stripes on the recorded left approach.",
+          "signals": [
+            {
+              "start_us": 2052859683926,
+              "end_us": 2052861183922,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

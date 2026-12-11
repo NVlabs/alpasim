@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3b9f9fa6-c966-41a5-9a6c-c64374d97e7c@t0=AUTO": {
+      "artifact_id": "bbb2df33-e426-4337-bd54-4a46acca46fb",
+      "controls": [
+        {
+          "id": "59802011-104608095",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              48.26249694824219,
+              15.536957740783691
+            ],
+            [
+              50.22664260864258,
+              12.528544425964355
+            ]
+          ],
+          "approach_heading_rad": 0.5784001389643918,
+          "elevation_m": -0.0059977807104587555,
+          "source": "The all-way STOP faces the recorded lane to the left of the island. A separate paved approach branches to the right of that island. The line ends at the physical island."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

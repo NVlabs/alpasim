@@ -1,0 +1,697 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2bee2c3a-052e-4bae-a520-df77384d2101@t0=AUTO": {
+      "artifact_id": "269a66e9-a08b-48e6-932e-d44b740c715c",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-2bee2c3a",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              41.7443,
+              0.4788
+            ],
+            [
+              43.1266,
+              0.2616
+            ],
+            [
+              49.8047,
+              0.3322
+            ],
+            [
+              55.429,
+              0.4922
+            ],
+            [
+              60.5218,
+              0.6229
+            ],
+            [
+              65.0926,
+              0.7342
+            ],
+            [
+              73.3213,
+              1.0208
+            ],
+            [
+              79.3319,
+              0.974
+            ],
+            [
+              79.3319,
+              1.764
+            ],
+            [
+              73.3213,
+              1.8108
+            ],
+            [
+              65.0926,
+              1.5242
+            ],
+            [
+              60.5218,
+              1.4129
+            ],
+            [
+              55.429,
+              1.2822
+            ],
+            [
+              49.8047,
+              1.1222
+            ],
+            [
+              43.1266,
+              1.0516
+            ],
+            [
+              41.7443,
+              1.2688
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.3752,
+          "source": "The first road-facing row of striped boards guides ego past the snowy work zone. The boundary follows the marker bases up to the end of the taper. The adjacent oncoming lane remains open."
+        },
+        {
+          "id": "snow-median-downstream-panels",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              86.1174,
+              3.2992
+            ],
+            [
+              90.2205,
+              3.2051
+            ],
+            [
+              101.0742,
+              3.3321
+            ],
+            [
+              104.6608,
+              2.9478
+            ],
+            [
+              108.6201,
+              2.7225
+            ],
+            [
+              116.0974,
+              2.3653
+            ],
+            [
+              119.925,
+              2.3516
+            ],
+            [
+              120.6622,
+              2.9677
+            ],
+            [
+              123.8293,
+              2.3587
+            ],
+            [
+              131.1581,
+              2.0931
+            ],
+            [
+              134.7704,
+              1.785
+            ],
+            [
+              148.4461,
+              1.3363
+            ],
+            [
+              152.9413,
+              1.3463
+            ],
+            [
+              155.9867,
+              3.0983
+            ],
+            [
+              163.7037,
+              1.0019
+            ],
+            [
+              167.0675,
+              1.0429
+            ],
+            [
+              167.0675,
+              1.8329
+            ],
+            [
+              163.7037,
+              1.7919
+            ],
+            [
+              155.9867,
+              3.8883
+            ],
+            [
+              152.9413,
+              2.1363
+            ],
+            [
+              148.4461,
+              2.1263
+            ],
+            [
+              134.7704,
+              2.575
+            ],
+            [
+              131.1581,
+              2.8831
+            ],
+            [
+              123.8293,
+              3.1487
+            ],
+            [
+              120.6622,
+              3.7577
+            ],
+            [
+              119.925,
+              3.1416
+            ],
+            [
+              116.0974,
+              3.1553
+            ],
+            [
+              108.6201,
+              3.5125
+            ],
+            [
+              104.6608,
+              3.7378
+            ],
+            [
+              101.0742,
+              4.1221
+            ],
+            [
+              90.2205,
+              3.9951
+            ],
+            [
+              86.1174,
+              4.0892
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.7228,
+          "source": "Downstream of the initial taper, a separate row of weighted panels lines the snowy median to its final marker. The reviewed strip covers the panel bases and the immediately adjoining closed side."
+        },
+        {
+          "id": "snow-outer-panel-01",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              40.2385,
+              6.5756
+            ],
+            [
+              40.8985,
+              6.5756
+            ],
+            [
+              40.8985,
+              7.2556
+            ],
+            [
+              40.2385,
+              7.2556
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.4046,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-02",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              54.5651,
+              3.1909
+            ],
+            [
+              55.2251,
+              3.1909
+            ],
+            [
+              55.2251,
+              3.8709
+            ],
+            [
+              54.5651,
+              3.8709
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.5545,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-03",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              68.8139,
+              6.3999
+            ],
+            [
+              69.4739,
+              6.3999
+            ],
+            [
+              69.4739,
+              7.0799
+            ],
+            [
+              68.8139,
+              7.0799
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.5827,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-04",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              74.1361,
+              4.4028
+            ],
+            [
+              74.7961,
+              4.4028
+            ],
+            [
+              74.7961,
+              5.0828
+            ],
+            [
+              74.1361,
+              5.0828
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.5863,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-05",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              76.6086,
+              4.6391
+            ],
+            [
+              77.2686,
+              4.6391
+            ],
+            [
+              77.2686,
+              5.3191
+            ],
+            [
+              76.6086,
+              5.3191
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.4865,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-06",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              81.1339,
+              5.0738
+            ],
+            [
+              81.7939,
+              5.0738
+            ],
+            [
+              81.7939,
+              5.7538
+            ],
+            [
+              81.1339,
+              5.7538
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.5973,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-07",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              83.5232,
+              6.2087
+            ],
+            [
+              84.1832,
+              6.2087
+            ],
+            [
+              84.1832,
+              6.8887
+            ],
+            [
+              83.5232,
+              6.8887
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.6037,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-08",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              85.9522,
+              5.4144
+            ],
+            [
+              86.6122,
+              5.4144
+            ],
+            [
+              86.6122,
+              6.0944
+            ],
+            [
+              85.9522,
+              6.0944
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.6083,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-09",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              98.3602,
+              6.0606
+            ],
+            [
+              99.0202,
+              6.0606
+            ],
+            [
+              99.0202,
+              6.7406
+            ],
+            [
+              98.3602,
+              6.7406
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.5586,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-10",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              102.1263,
+              5.4418
+            ],
+            [
+              102.7863,
+              5.4418
+            ],
+            [
+              102.7863,
+              6.1218
+            ],
+            [
+              102.1263,
+              6.1218
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.487,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-11",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              104.1922,
+              3.9775
+            ],
+            [
+              104.8522,
+              3.9775
+            ],
+            [
+              104.8522,
+              4.6575
+            ],
+            [
+              104.1922,
+              4.6575
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.5737,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-12",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              111.8991,
+              4.1043
+            ],
+            [
+              112.5591,
+              4.1043
+            ],
+            [
+              112.5591,
+              4.7843
+            ],
+            [
+              111.8991,
+              4.7843
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.7605,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-13",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              127.2451,
+              3.6081
+            ],
+            [
+              127.9051,
+              3.6081
+            ],
+            [
+              127.9051,
+              4.2881
+            ],
+            [
+              127.2451,
+              4.2881
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.8995,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-14",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              128.4087,
+              4.7427
+            ],
+            [
+              129.0687,
+              4.7427
+            ],
+            [
+              129.0687,
+              5.4227
+            ],
+            [
+              128.4087,
+              5.4227
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.7199,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-15",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              131.2459,
+              4.1237
+            ],
+            [
+              131.9059,
+              4.1237
+            ],
+            [
+              131.9059,
+              4.8037
+            ],
+            [
+              131.2459,
+              4.8037
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.732,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "snow-outer-panel-16",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              134.4962,
+              3.9673
+            ],
+            [
+              135.1562,
+              3.9673
+            ],
+            [
+              135.1562,
+              4.6473
+            ],
+            [
+              134.4962,
+              4.6473
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.7731,
+          "source": "Individual striped panel and its weighted base on the opposite side of the taper. The paved space between separated panels remains open."
+        },
+        {
+          "id": "temporary-lane-at-bridge-entry",
+          "kind": "drivable_area",
+          "polygon_xy": [
+            [
+              -1.65,
+              1.2198
+            ],
+            [
+              0.0,
+              1.2
+            ],
+            [
+              4.0,
+              1.152
+            ],
+            [
+              8.0,
+              1.104
+            ],
+            [
+              12.0,
+              1.056
+            ],
+            [
+              16.0,
+              1.008
+            ],
+            [
+              16.0,
+              -1.492
+            ],
+            [
+              12.0,
+              -1.444
+            ],
+            [
+              8.0,
+              -1.396
+            ],
+            [
+              4.0,
+              -1.348
+            ],
+            [
+              0.0,
+              -1.3
+            ],
+            [
+              -1.65,
+              -1.2802
+            ]
+          ],
+          "start_us": 2374333877000,
+          "end_us": 2374353877001,
+          "elevation_m": 0.0329,
+          "source": "At the start of the clip the recorded vehicle follows pavement between the yellow road marking and the right guardrail. Two mapped road-edge segments cut through this temporary lane. This short allowance covers the paved passage at those segments and ends before the work-zone taper."
+        }
+      ]
+    }
+  }
+}

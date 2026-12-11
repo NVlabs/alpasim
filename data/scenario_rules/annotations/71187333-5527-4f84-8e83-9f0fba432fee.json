@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-a8fb9c09-0cbf-42e3-a0e3-1b6dbc16816b@t0=AUTO": {
+      "artifact_id": "71187333-5527-4f84-8e83-9f0fba432fee",
+      "controls": [
+        {
+          "id": "39366072-54237569",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              75.00113677978516,
+              -2.7232911586761475
+            ],
+            [
+              74.66407775878906,
+              -5.551674842834473
+            ]
+          ],
+          "elevation_m": -0.16710037738084793,
+          "approach_heading_rad": -0.11861081551612887,
+          "source": "The horizontal through heads change from green to yellow. The leftmost red lenses come on immediately before the heads leave view.",
+          "signals": [
+            {
+              "start_us": 16712469000,
+              "end_us": 16715594249,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 16715594249,
+              "end_us": 16719594260,
+              "state": "yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 16719594260,
+              "end_us": 16719827594,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

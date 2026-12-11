@@ -11,6 +11,7 @@ defaults:
   - controller: default # Defaults to linear MPC; override with controller=nonlinear etc.
   - frame_quality: disabled # Optional live frame-quality scoring
   - renderer: null # Optional override
+  - scenario_rules: null # Opt in with scenario_rules=public or an installed registry preset
   - nav_instruction: null # Optional override of the driver's navigation source
   - optional scenes_catalog: internal # auto-override when internal plugin installed
   - optional image_defaults: internal # auto-override when internal plugin installed
@@ -132,9 +133,6 @@ scenes:
     - clipgt-01d503d4-449b-46fc-8d78-9085e70d3554 # default OSS scene from huggingface (26.01 dataset)
   suite_ids: null
   suite_configs: null
-  # Resolve named groups independently, then serve their exact-scene union.
-  # Mutually exclusive with the selectors above.
-  suite_groups: {}
   exclude_clip_ids: [] # Clip IDs to remove after resolving clip_ids or suite_configs
 
   # Limit the number of scenes to run (0 or negative means no limit)
@@ -445,8 +443,8 @@ eval:
   online_map:
     directory: null # Online-map sidecar directory. null: static USDZ maps only. Set: a scene's sidecar takes precedence over its static map (see eval OnlineMapConfig)
 
-  candidate_trajectories:
-    enabled: false # Score every sampled plan of every decision; the series travel only in the rollout return
+  plan_trajectories:
+    enabled: false # Score every sampled plan of every tick; the series travel only in the rollout return
     offroad_cushion_m: 0.0
     offroad_cushion_ramp_s: 1.0
 

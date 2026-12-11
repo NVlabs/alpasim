@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-fb6d1a18-16cd-45f2-b80d-fa963ff59de3@t0=AUTO": {
+      "artifact_id": "84e38d2a-f5f0-408d-a041-2cb51bf4e865",
+      "controls": [
+        {
+          "id": "33502901-65555601",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              71.5016860961914,
+              78.41705322265625
+            ],
+            [
+              74.91138458251953,
+              78.55985260009766
+            ]
+          ],
+          "elevation_m": 1.7004151344299316,
+          "approach_heading_rad": 1.6126522203417173,
+          "source": "Traffic masks the through heads at first. The lower green lamp appears past the obstruction and is visible through the final frame.",
+          "signals": [
+            {
+              "start_us": 1690094049079,
+              "end_us": 1690109015749,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

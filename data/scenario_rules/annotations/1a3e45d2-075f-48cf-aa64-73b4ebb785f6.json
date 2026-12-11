@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-f005ac5f-e919-4255-b9f9-acf6720015f1@t0=AUTO": {
+      "artifact_id": "1a3e45d2-075f-48cf-aa64-73b4ebb785f6",
+      "controls": [
+        {
+          "id": "13669971-13686599",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              112.0386962890625,
+              12.474701881408691
+            ],
+            [
+              111.864501953125,
+              9.442678451538086
+            ]
+          ],
+          "elevation_m": -0.25509925931692123,
+          "approach_heading_rad": -0.05738842907174202,
+          "source": "The three linked forward signal heads govern the left approach at the pedestrian stripes. The original front-wide recording shows a red upper lamp from the opening view through the final exposure.",
+          "signals": [
+            {
+              "start_us": 2052849716697,
+              "end_us": 2052869716698,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "The interval spans the recorded rig poses and front-wide exposures on the original ClipGT clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

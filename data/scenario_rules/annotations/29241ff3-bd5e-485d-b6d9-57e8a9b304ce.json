@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-9ea70552-6dcb-4ee8-a368-9a906a333f6e@t0=AUTO": {
+      "artifact_id": "29241ff3-bd5e-485d-b6d9-57e8a9b304ce",
+      "controls": [
+        {
+          "id": "20959291-76134035",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              152.6237030029297,
+              59.568206787109375
+            ],
+            [
+              153.67929077148438,
+              56.74913024902344
+            ]
+          ],
+          "approach_heading_rad": 0.3582835874961149,
+          "elevation_m": 1.7757190465927124,
+          "signals": [
+            {
+              "start_us": 15616633056,
+              "end_us": 15636633057,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          },
+          "source": "The mapped wait line serves the marked left-turn lane. The governing heads show red on approach and the red left arrows remain lit as the vehicle waits behind the queue through the final exposure."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

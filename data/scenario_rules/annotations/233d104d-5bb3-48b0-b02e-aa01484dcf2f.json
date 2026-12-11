@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-605bf77a-3998-4f01-aabb-0a3c7f5eaaed@t0=AUTO": {
+      "artifact_id": "233d104d-5bb3-48b0-b02e-aa01484dcf2f",
+      "controls": [
+        {
+          "id": "71996208-76313009",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              150.51199340820312,
+              15.675620079040527
+            ],
+            [
+              150.701171875,
+              12.893960952758789
+            ]
+          ],
+          "approach_heading_rad": 0.06790465647429142,
+          "elevation_m": -6.165783166885376,
+          "signals": [
+            {
+              "start_us": 4799447176531,
+              "end_us": 4799467176532,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          },
+          "source": "The forward-facing red arrows govern the marked left-turn approach. The first wide-camera frames show the far head red. Both arrows resolve clearly on approach and stay red through the final exposure."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

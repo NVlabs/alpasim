@@ -1,0 +1,263 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-1bc5e591-0f30-4d73-a7e9-fa04fa160530@t0=AUTO": {
+      "artifact_id": "20630852-037f-4386-83c0-b5f39d2f61e1",
+      "controls": [],
+      "regions": [
+        {
+          "id": "1bc5e591-work-frontage",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              25.5822,
+              -3.6718
+            ],
+            [
+              28.1555,
+              -3.5449
+            ],
+            [
+              33.5077,
+              -3.675
+            ],
+            [
+              33.5029,
+              -4.275
+            ],
+            [
+              28.1519,
+              -4.1449
+            ],
+            [
+              25.5786,
+              -4.2718
+            ],
+            [
+              25.53,
+              -4.7562
+            ],
+            [
+              16.9005,
+              -4.5794
+            ],
+            [
+              9.4745,
+              -4.3871
+            ],
+            [
+              9.4805,
+              -3.3171
+            ],
+            [
+              16.9067,
+              -3.5094
+            ],
+            [
+              25.5416,
+              -3.6863
+            ]
+          ],
+          "start_us": 2242099022290,
+          "end_us": 2242118788948,
+          "elevation_m": 0.23975,
+          "source": "The posts and fence enclose one continuous right-hand approach to the junction."
+        },
+        {
+          "id": "1bc5e591-far-side-work-frontage",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              109.8898,
+              -5.8356
+            ],
+            [
+              109.8823,
+              -5.9954
+            ],
+            [
+              109.802761,
+              -5.991615
+            ],
+            [
+              109.782553,
+              -6.461191
+            ],
+            [
+              96.538317,
+              -5.89101
+            ],
+            [
+              89.058967,
+              -4.984397
+            ],
+            [
+              89.115533,
+              -4.518091
+            ],
+            [
+              89.042,
+              -4.5151
+            ],
+            [
+              89.0486,
+              -4.3552
+            ],
+            [
+              89.2084,
+              -4.3617
+            ],
+            [
+              89.204835,
+              -4.44806
+            ],
+            [
+              96.49777,
+              -5.33274
+            ],
+            [
+              96.501,
+              -5.259
+            ],
+            [
+              96.6608,
+              -5.266
+            ],
+            [
+              96.657303,
+              -5.345839
+            ],
+            [
+              109.726333,
+              -5.908263
+            ],
+            [
+              109.7301,
+              -5.828
+            ]
+          ],
+          "start_us": 2242099022290,
+          "end_us": 2242118788948,
+          "elevation_m": 2.0029,
+          "source": "Beyond the open intersection the yellow tape and barriers enclose a separate work frontage. The region follows the measured post row."
+        },
+        {
+          "id": "1bc5e591-far-side-delineator-1",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              121.2994,
+              -6.2626
+            ],
+            [
+              121.27,
+              -6.1526
+            ],
+            [
+              121.1894,
+              -6.0721
+            ],
+            [
+              121.0794,
+              -6.0426
+            ],
+            [
+              120.9694,
+              -6.0721
+            ],
+            [
+              120.8889,
+              -6.1526
+            ],
+            [
+              120.8594,
+              -6.2626
+            ],
+            [
+              120.8889,
+              -6.3726
+            ],
+            [
+              120.9694,
+              -6.4531
+            ],
+            [
+              121.0794,
+              -6.4826
+            ],
+            [
+              121.1894,
+              -6.4531
+            ],
+            [
+              121.27,
+              -6.3726
+            ]
+          ],
+          "start_us": 2242099022290,
+          "end_us": 2242118788948,
+          "elevation_m": 2.6644,
+          "source": "Free-standing delineator beyond the taped far-side work frontage. The footprint follows its weighted base, located from multiple calibrated front-wide camera exposures."
+        },
+        {
+          "id": "1bc5e591-far-side-delineator-2",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              134.7013,
+              -6.6029
+            ],
+            [
+              134.6718,
+              -6.4929
+            ],
+            [
+              134.5913,
+              -6.4124
+            ],
+            [
+              134.4813,
+              -6.3829
+            ],
+            [
+              134.3713,
+              -6.4124
+            ],
+            [
+              134.2908,
+              -6.4929
+            ],
+            [
+              134.2613,
+              -6.6029
+            ],
+            [
+              134.2908,
+              -6.7129
+            ],
+            [
+              134.3713,
+              -6.7934
+            ],
+            [
+              134.4813,
+              -6.8229
+            ],
+            [
+              134.5913,
+              -6.7934
+            ],
+            [
+              134.6718,
+              -6.7129
+            ]
+          ],
+          "start_us": 2242099022290,
+          "end_us": 2242118788948,
+          "elevation_m": 3.2123,
+          "source": "Free-standing delineator beyond the taped far-side work frontage. The footprint follows its weighted base, located from multiple calibrated front-wide camera exposures."
+        }
+      ]
+    }
+  }
+}

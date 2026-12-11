@@ -57,6 +57,9 @@ COPY . /repo
 
 # Configure uv
 ENV UV_LINK_MODE=copy
+# Expose the same canonical workspace interpreter to downstream images.
+ENV UV_PROJECT_ENVIRONMENT=/repo/.venv
+ENV PATH="/repo/.venv/bin:${PATH}"
 
 # Compile protos
 WORKDIR /repo/src/grpc

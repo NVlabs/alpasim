@@ -1,0 +1,101 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-710d4717-bd08-4bb0-b6de-5d1e5d5d92aa@t0=AUTO": {
+      "artifact_id": "9c7f4351-f68e-4de9-980b-595432c2f298",
+      "controls": [
+        {
+          "id": "57157222-57215257",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              149.71934509277344,
+              22.253263473510742
+            ],
+            [
+              150.22805786132812,
+              19.177927017211914
+            ]
+          ],
+          "elevation_m": -1.2645848989486694,
+          "approach_heading_rad": 0.1639324883876587,
+          "source": "The three mapped heads at the last intersection beyond the overpass initially show red in the distance. Their lower green lamps illuminate at frame 70 and stay green on approach.",
+          "signals": [
+            {
+              "start_us": 2239845426866,
+              "end_us": 2239847788944,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 2239847788944,
+              "end_us": 2239865426867,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "The original front-wide exposures share the pinned rig clock. Review continues the last visible indication after ego passes each head."
+          }
+        },
+        {
+          "id": "57415105-57481930",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              28.41400146484375,
+              6.144210338592529
+            ],
+            [
+              29.74566650390625,
+              0.8885160684585571
+            ]
+          ],
+          "elevation_m": -0.25675739347934723,
+          "approach_heading_rad": 0.24815322893983538,
+          "source": "At the first crossing the mapped entry line coincides with the painted transverse line just before the crosswalk. The three forward heads 57155382, 57155403 and 57155579 show green from the opening through the approach.",
+          "signals": [
+            {
+              "start_us": 2239845426866,
+              "end_us": 2239865426867,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "The original front-wide exposures share the pinned rig clock. Review continues the last visible indication after ego passes each head."
+          }
+        },
+        {
+          "id": "61866114-61906509",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              88.5677261352539,
+              13.011040687561035
+            ],
+            [
+              89.19722747802734,
+              9.922385215759277
+            ]
+          ],
+          "elevation_m": -0.7890671491622925,
+          "approach_heading_rad": 0.20105709094880614,
+          "source": "Inside the overpass the mapped implicit entry line crosses the through lane. The governing far-side head 90764549 on the right shows green. This signal is distinct from the downstream mast and the red heads governing the adjacent movement.",
+          "signals": [
+            {
+              "start_us": 2239845426866,
+              "end_us": 2239865426867,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "The original front-wide exposures share the pinned rig clock. Review continues the last visible indication after ego passes each head."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

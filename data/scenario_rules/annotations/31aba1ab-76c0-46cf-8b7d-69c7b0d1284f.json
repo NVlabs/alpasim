@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-e0699821-d727-4274-b122-8a90dd8255d3@t0=AUTO": {
+      "artifact_id": "31aba1ab-76c0-46cf-8b7d-69c7b0d1284f",
+      "controls": [
+        {
+          "id": "41549095-39486624",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              9.00036907196045,
+              1.2160325050354004
+            ],
+            [
+              8.951569557189941,
+              -1.4202005863189697
+            ]
+          ],
+          "elevation_m": 0.011148414574563503,
+          "approach_heading_rad": -0.01850896348879971,
+          "source": "The signal group for the marked left-turn lane releases together. The left arrow remains visible as ego passes the stop bar.",
+          "signals": [
+            {
+              "start_us": 20622036000,
+              "end_us": 20628771854,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "left"
+            },
+            {
+              "start_us": 20628771854,
+              "end_us": 20637238506,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

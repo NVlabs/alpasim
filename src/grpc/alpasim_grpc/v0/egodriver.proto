@@ -19,6 +19,8 @@ service EgodriverService {
 
     rpc submit_navigation (NavigationInstruction) returns (common.Empty);
     rpc submit_recording_ground_truth (GroundTruthRequest) returns (common.Empty);
+    // The driver owns the pool and grants buffer reuse after its GPU reads finish.
+    rpc prepare_camera_buffers (CameraBufferRequest) returns (CameraBufferGrant);
     rpc drive (DriveRequest) returns (DriveResponse);
     rpc get_version (common.Empty) returns (common.VersionId);
 }
@@ -68,10 +70,52 @@ message DriveSessionRequest {
     optional DebugInfo debug_info = 4;
 
     RolloutSpec rollout_spec = 5;
+    // Must match the versioned profile admitted for this driver endpoint.
+    string image_transport_profile = 6;
+}
+
+// The driver binds this exposure to a pool on the same renderer and device.
+message CameraBufferRequest {
+    string session_uuid = 1;
+    message View {
+        uint64 render_id = 1;
+        string camera_id = 2;
+        fixed64 frame_start_us = 3;
+        fixed64 frame_end_us = 4;
+        uint32 width = 5;
+        uint32 height = 6;
+    }
+    repeated View views = 2;
+    // The runtime's selected renderer address. The driver must verify that
+    // this is the renderer it opened the pool against.
+    string renderer_address = 3;
+}
+
+message CameraBufferGrant {
+    message Placement {
+        message Device {
+            string linux_boot_id = 1;
+            bytes cuda_device_uuid = 2;
+        }
+        string renderer_address = 1;
+        Device renderer = 2;
+        Device driver = 3;
+    }
+
+    // The pool uses NRE COMPLETION_ON_RETURN and planar RGB uint8.
+    string ipc_session_id = 1;
+    uint32 buffer_count = 2;
+    // At most one release per requested view, after its last GPU read.
+    repeated common.CameraBufferLease releases = 3;
+    // Measured placement for the exporter and the driver's CUDA importer.
+    Placement placement = 4;
 }
 
 message DriveSessionCloseRequest {
     string session_uuid = 1;
+    // Quarantine the pool if a grant, render or delivery is unresolved. On a
+    // normal close the driver drains readers and unmaps before closing NRE.
+    bool quarantine_camera_pool = 2;
 }
 
 message RolloutCameraImage {
@@ -80,6 +124,9 @@ message RolloutCameraImage {
         fixed64 frame_end_us = 3;
         bytes image_bytes = 4;
         string logical_id = 5;
+        // Mutually exclusive with image_bytes. The driver must explicitly admit
+        // this transport and its owner/lease before acknowledging ingestion.
+        common.CameraBufferLease image_reference = 6;
     }
 
     string session_uuid = 1;

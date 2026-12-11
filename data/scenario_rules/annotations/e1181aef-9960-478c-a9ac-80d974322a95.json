@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-e0bb6faf-a9be-4a82-b20a-ba566cb6ea57@t0=AUTO": {
+      "artifact_id": "e1181aef-9960-478c-a9ac-80d974322a95",
+      "controls": [
+        {
+          "id": "14090449-90229158",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              100.03191375732422,
+              1.86797034740448
+            ],
+            [
+              100.01832580566406,
+              -1.3674589395523071
+            ]
+          ],
+          "elevation_m": 0.35636205971241,
+          "approach_heading_rad": -0.004199712176876965,
+          "source": "The three lane-linked heads show green along the wet palm-lined approach.",
+          "signals": [
+            {
+              "start_us": 20243268000,
+              "end_us": 20253393891,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3a75ba12-03c4-45b3-bbff-25237729cb3a@t0=AUTO": {
+      "artifact_id": "354c33cb-e944-41a6-bf3f-06ac9646f795",
+      "controls": [
+        {
+          "id": "xodr-stopline-1051-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              251.03761566273113,
+              -35.50745334376874
+            ],
+            [
+              250.5050371024291,
+              -38.54484098807991
+            ]
+          ],
+          "elevation_m": -13.912596048460342,
+          "approach_heading_rad": -0.17357650596703594,
+          "source": "Original front-wide and telephoto source review. The target road line spans the dedicated turn pocket; both governing heads display clear green left arrows in the original telephoto view. Phase withheld because the observed indication is movement-specific.",
+          "signals": [],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

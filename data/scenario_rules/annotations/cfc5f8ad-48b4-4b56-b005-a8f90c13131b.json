@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-984b2242-ddb6-4c71-b98a-8cc87972d974@t0=AUTO": {
+      "artifact_id": "cfc5f8ad-48b4-4b56-b005-a8f90c13131b",
+      "controls": [
+        {
+          "id": "xodr-stopline-534-lane--2",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              109.51593502137051,
+              -6.969843407157912
+            ],
+            [
+              109.81850262340247,
+              -3.8572711363281624
+            ]
+          ],
+          "elevation_m": 0.26792594465930875,
+          "approach_heading_rad": -0.09690375410753127,
+          "source": "Original front-wide and telephoto source review. The target connector links the two overhead/roadside approaches and far head to the through movement beside a separate left turn. Three lower green lamps and the white approach stripe are visible.",
+          "signals": [
+            {
+              "start_us": 4799341612176,
+              "end_us": 4799343712166,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

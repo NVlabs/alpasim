@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-1316f5fa-9b99-4979-90eb-1a8d56b32a73@t0=AUTO": {
+      "artifact_id": "98060dac-0eaf-4368-a316-46d44747a62b",
+      "controls": [
+        {
+          "id": "66785362-77081649",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              91.28825378417969,
+              6.607785224914551
+            ],
+            [
+              91.06876373291016,
+              1.0171985626220703
+            ]
+          ],
+          "approach_heading_rad": -0.03924049385708362,
+          "elevation_m": 0.6909818351268768,
+          "source": "The circled STOP faces the recorded approach. The projected line follows the transverse stopping mark in the approach lane."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2854bbf0-3dac-431a-9e48-4c26ebcd1c77@t0=AUTO": {
+      "artifact_id": "834a3e9b-d2d0-4d79-a33f-3553743acaf6",
+      "controls": [
+        {
+          "id": "17732150-18039006",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              45.955867767333984,
+              150.28292846679688
+            ],
+            [
+              47.1014518737793,
+              144.93470764160156
+            ]
+          ],
+          "approach_heading_rad": 0.2110105234583981,
+          "elevation_m": -6.523983478546143,
+          "signals": [
+            {
+              "start_us": 8687346366,
+              "end_us": 8699479701,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Intervals use shutter-end timestamps of the pinned front-wide exposures on the rig clock."
+          },
+          "source": "The recorded vehicle takes the channelized right-turn lane. Its painted stop bar spans the slip lane, and its two dedicated circular signals (31468358 and 34045564) show red on approach. The more distant straight-through stop bar belongs to a different lane."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

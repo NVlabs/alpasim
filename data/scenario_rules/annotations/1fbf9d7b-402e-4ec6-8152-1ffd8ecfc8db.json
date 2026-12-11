@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-6532f25e-2e8e-47ca-b627-631bb466847e@t0=AUTO": {
+      "artifact_id": "1fbf9d7b-402e-4ec6-8152-1ffd8ecfc8db",
+      "controls": [
+        {
+          "id": "xodr-stopline-755-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              54.42160813393009,
+              1.7469288331037576
+            ],
+            [
+              54.43904265319518,
+              -1.7282476881947122
+            ]
+          ],
+          "elevation_m": -0.4391181319782681,
+          "approach_heading_rad": 0.005016830912201131,
+          "source": "Original front-wide and telephoto source review. The three target XML head boxes isolate green lamps above the median-side through approach. The bar falls immediately before the pedestrian stripes.",
+          "signals": [
+            {
+              "start_us": 15077695692,
+              "end_us": 15078595700,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

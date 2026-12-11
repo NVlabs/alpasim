@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-d9af9815-c264-4be6-9a24-00d061f3ce4d@t0=AUTO": {
+      "artifact_id": "0f258775-121c-48e9-9d86-8d23b8ce2afa",
+      "controls": [
+        {
+          "id": "72815107-174354407",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              40.38953399658203,
+              0.9206258654594421
+            ],
+            [
+              40.545387268066406,
+              -1.7606526613235474
+            ]
+          ],
+          "elevation_m": -0.026170747354626656,
+          "approach_heading_rad": 0.058061144494385424,
+          "source": "The through-lane straight arrows release together beneath the overpass. The last visible green lamps pass overhead.",
+          "signals": [
+            {
+              "start_us": 5812679000,
+              "end_us": 5815821576,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "straight"
+            },
+            {
+              "start_us": 5815821576,
+              "end_us": 5832021574,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "straight"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

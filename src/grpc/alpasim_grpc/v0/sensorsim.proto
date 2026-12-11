@@ -18,6 +18,8 @@ service SensorsimService {
     rpc render_lidar (LidarRenderRequest) returns (LidarRenderReturn);
     rpc render_aggregated (AggregatedRenderRequest) returns (AggregatedRenderReturn);
     rpc batch_render_rgb (BatchRGBRenderRequest) returns (BatchRGBRenderReturn);
+    rpc render_camera (CameraRenderRequest) returns (CameraRenderReturn);
+    rpc batch_render_camera (BatchCameraRenderRequest) returns (BatchCameraRenderReturn);
     rpc get_version (common.Empty) returns (common.VersionId);
     rpc get_available_scenes (common.Empty) returns (common.AvailableScenesReturn);
     rpc get_loaded_scenes (common.Empty) returns (LoadedScenesReturn);
@@ -209,6 +211,153 @@ message RGBRenderRequest {
     bool insert_ego_mask = 11;
     // if `insert_ego_mask` is true, `ego_mask_id` has to correspond to one of the ego masks in the AvailableEgoMasksReturn
     EgoMaskId ego_mask_id = 12;
+}
+
+// Camera product RPCs from the NuRec wire contract.
+enum CameraRenderProduct {
+    CAMERA_RENDER_PRODUCT_COLOR = 0;
+    CAMERA_RENDER_PRODUCT_DISTANCE_COLORIZED =
+        1;  // metric ray distance (||point - camera|| in meters), turbo colormap
+    CAMERA_RENDER_PRODUCT_SEMANTICS_COLORIZED = 2;  // semantic class colors
+}
+
+enum OverlayBoundingBoxSource {
+    OVERLAY_BOUNDING_BOX_SOURCE_UNSPECIFIED = 0;
+    OVERLAY_BOUNDING_BOX_SOURCE_MODEL = 1;
+    OVERLAY_BOUNDING_BOX_SOURCE_ARTIFACT = 2;
+}
+
+message BboxColor {
+    uint32 r = 1;
+    uint32 g = 2;
+    uint32 b = 3;
+}
+
+message CameraRenderRequest {
+    string scene_id = 1;
+
+    uint32 resolution_h = 2;
+    uint32 resolution_w = 3;
+
+    CameraSpec camera_intrinsics = 4;
+
+    fixed64 frame_start_us = 5;
+    fixed64 frame_end_us = 6;
+
+    PosePair sensor_pose = 7;
+
+    repeated DynamicObject dynamic_objects = 8;
+
+    ImageFormat image_format = 9;
+    float image_quality = 10;
+
+    bool insert_ego_mask = 11;
+    // if `insert_ego_mask` is true, `ego_mask_id` has to correspond to one of the ego masks in the
+    // AvailableEgoMasksReturn
+    EgoMaskId ego_mask_id = 12;
+
+    // Image products to render. Empty list defaults to a single COLOR output. Entries must be
+    // unique; the server returns one CameraRenderOutput per requested product in the same order.
+    repeated CameraRenderProduct render_products = 13;
+    // Draw 3D cuboid wireframes on every requested output (color, distance, semantics);
+    // selects the source of tracks. Set to UNSPECIFIED to disable.
+    OverlayBoundingBoxSource overlay_bounding_boxes = 14;
+    // Upper bound of the distance colormap (meters). Unset = server default (80 m).
+    optional float distance_colormap_vmax_m = 15;
+    // RGB color for bounding box wireframe edges. Unset = server default (0, 255, 0).
+    optional BboxColor bbox_color = 16;
+
+    // On a server with temporal Harmonizer enabled, this field is required when a colour request
+    // sets apply_harmonizer true; the render uses the session's HarmonizerState. When
+    // apply_harmonizer is false or unset, supplying this field resets that session's history so a
+    // later opt-in starts a fresh coherent sequence rather than conditioning on stale frames. If
+    // the server is non-temporal, this field is silently ignored.
+    // The id must identify a single coherent render sequence (see create_harmonizer_session).
+    // Only meaningful for the CAMERA_RENDER_PRODUCT_COLOR product.
+    optional string harmonizer_session_id = 17;
+
+    // Request Harmonizer postprocessing for this render. Unset or false leaves the color output
+    // unharmonized. On a temporal server, apply_harmonizer=true requires harmonizer_session_id.
+    // When
+    // apply_harmonizer is false or unset, a supplied ID resets that session; without an ID, no
+    // temporal session state changes. If apply_harmonizer is true and the server was not started
+    // with a Harmonizer mode enabled, the request fails with FAILED_PRECONDITION.
+    // Only meaningful for CAMERA_RENDER_PRODUCT_COLOR.
+    optional bool apply_harmonizer = 18;
+
+    // CUDA IPC delivery: when true, the server renders the CAMERA_RENDER_PRODUCT_COLOR product
+    // into one of the buffers exported by open_ipc_session for `ipc_session_id` and returns its
+    // id in the response's CameraRenderOutput.buffer_id, leaving `image_bytes` empty. Only a
+    // single CAMERA_RENDER_PRODUCT_COLOR render_products entry (or an empty render_products
+    // list, which defaults to COLOR) is supported with use_cuda_ipc=true -- any other product
+    // combination, or overlay_bounding_boxes set, aborts INVALID_ARGUMENT, since the IPC path
+    // never materializes a host-visible image for a bbox overlay or a second, differently-typed
+    // product buffer. `released_buffer_id`, if set, tells the server the client is done reading
+    // that buffer (from a previous response) and it may be reused — omitted on the first
+    // request of a session.
+    bool use_cuda_ipc = 19;
+    string ipc_session_id = 20;
+    optional uint32 released_buffer_id = 21;
+
+    // RDMA delivery: when true, the server writes the CAMERA_RENDER_PRODUCT_COLOR product via
+    // RDMA WRITE into the client buffer registered as `rdma_buffer_id` on `rdma_session_id`,
+    // leaving `image_bytes` empty. Same product and overlay restrictions as use_cuda_ipc, with
+    // which it is mutually exclusive.
+    bool use_rdma = 22;
+    string rdma_session_id = 23;
+    uint32 rdma_buffer_id = 24;
+}
+
+message SemanticsClassEntry {
+    int32 class_index = 1;
+    string class_name = 2;
+    uint32 color_r = 3;
+    uint32 color_g = 4;
+    uint32 color_b = 5;
+}
+
+message CameraRenderOutput {
+    bytes image_bytes = 1;
+    uint32 image_height = 2;
+    uint32 image_width = 3;
+    // Which product this buffer carries. Matches the corresponding entry in the
+    // request's render_products list (or COLOR for an empty request list).
+    CameraRenderProduct render_product = 4;
+    repeated SemanticsClassEntry semantics_class_mapping = 5;  // when output is semantics
+    optional float distance_colormap_vmax_m = 6;               // when output is distance
+
+    // For CUDA IPC (request.use_cuda_ipc=true): format is the literal string
+    // "rgb_uint8_planar" and buffer_id identifies the server-selected buffer;
+    // image_bytes is empty. EVENT_ORDERED sessions require a producer-event wait
+    // before reading it. Unset for the normal encoded-bytes path.
+    // For RDMA (request.use_rdma=true): the same, with buffer_id echoing the request's
+    // rdma_buffer_id and bytes_written the size of the RDMA WRITE.
+    string format = 7;
+    uint32 buffer_id = 8;
+    uint64 bytes_written = 9;
+}
+
+message CameraRenderReturn { repeated CameraRenderOutput camera_render_outputs = 1; }
+
+message BatchCameraRenderRequest {
+    repeated BatchCameraRenderRequestItem items = 1;
+    // For IPC batches, try shared-scene gsplat rendering; render the whole batch sequentially if
+    // incompatible.
+    bool prefer_camera_batching = 2;
+}
+
+message BatchCameraRenderRequestItem {
+    string camera_name = 1;  // Identifier to match response
+    CameraRenderRequest request = 2;
+}
+
+message BatchCameraRenderReturn { repeated BatchCameraRenderReturnItem items = 1; }
+
+message BatchCameraRenderReturnItem {
+    string camera_name = 1;  // Matches request camera_name
+    CameraRenderReturn result = 2;
+    bool success = 3;
+    string error_message = 4;
 }
 
 message AvailableCamerasRequest {

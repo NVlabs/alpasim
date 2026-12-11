@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeAlias
 
-from alpasim_grpc.v0 import runtime_pb2  # type: ignore[import-not-found]
+from alpasim_grpc.v0 import common_pb2, runtime_pb2  # type: ignore[import-not-found]
 
 T0_AUTO: Literal["AUTO"] = "AUTO"
 SceneKey: TypeAlias = str
@@ -144,6 +144,7 @@ class ImageWithMetadata:
     end_timestamp_us: int
     image_bytes: bytes
     camera_logical_id: str
+    image_reference: common_pb2.CameraBufferLease | None = None
 
     def __repr__(self) -> str:
         return (

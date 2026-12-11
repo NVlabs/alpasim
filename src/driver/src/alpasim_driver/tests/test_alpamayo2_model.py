@@ -58,35 +58,28 @@ NUM_WAYPOINTS = 20
 
 
 class _StubInferenceModel:
-    """Records arguments and returns deterministic sampled candidates."""
+    """Records arguments and returns deterministic sampled plans."""
 
     config = SimpleNamespace()
     tokenizer = SimpleNamespace()
 
-    def __init__(self, candidates: np.ndarray) -> None:
-        self._candidates = candidates
+    def __init__(self, plans: np.ndarray) -> None:
+        self._plans = plans
         self.sample_kwargs: dict | None = None
         self.sample_kwargs_list: list[dict] = []
-        self._next_candidate_index = 0
+        self._next_plan_index = 0
 
     def sample_trajectories_from_data(self, **kwargs: object) -> tuple:
         self.sample_kwargs = kwargs
         self.sample_kwargs_list.append(kwargs)
         sample_size = int(kwargs["num_traj_samples"])
-        start = self._next_candidate_index
+        start = self._next_plan_index
         end = start + sample_size
-        self._next_candidate_index = end
-        positions = torch.from_numpy(self._candidates[start:end]).float()[None, None]
+        self._next_plan_index = end
+        positions = torch.from_numpy(self._plans[start:end]).float()[None, None]
         rotations = torch.eye(3).expand(*positions.shape[:-1], 3, 3)
         cot = np.array(
-            [
-                [
-                    [
-                        f"reasoning {candidate_index}"
-                        for candidate_index in range(start, end)
-                    ]
-                ]
-            ]
+            [[[f"reasoning {plan_index}" for plan_index in range(start, end)]]]
         )
         extra = {"cot": cot}
         return positions, rotations, torch.zeros_like(positions[..., 0]), extra
@@ -133,7 +126,7 @@ def _prediction_input(previous_plan: object | None) -> PredictionInput:
     )
 
 
-def _candidates() -> np.ndarray:
+def _plans() -> np.ndarray:
     forward = 0.1 * np.arange(1, NUM_WAYPOINTS + 1)
     return np.stack(
         [
@@ -147,14 +140,14 @@ def _candidates() -> np.ndarray:
     )
 
 
-def _model(candidates: np.ndarray) -> Alpamayo2Model:
+def _model(plans: np.ndarray) -> Alpamayo2Model:
     model = object.__new__(Alpamayo2Model)
-    model._model = _StubInferenceModel(candidates)
+    model._model = _StubInferenceModel(plans)
     model._device = torch.device("cpu")
     model._camera_ids = [CAMERA_ID]
     model._context_length = 1
-    model._num_traj_samples = len(candidates)
-    model._trajectory_candidate_microbatch_size = None
+    model._num_traj_samples = len(plans)
+    model._plan_microbatch_size = None
     model._top_p = 0.98
     model._temperature = 0.6
     model._diffusion_steps = 10
@@ -165,11 +158,11 @@ def _model(candidates: np.ndarray) -> Alpamayo2Model:
     return model
 
 
-def test_prediction_selects_the_candidate_matching_the_previous_plan(
+def test_prediction_selects_the_plan_matching_the_previous_plan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    candidates = _candidates()
-    model = _model(candidates)
+    plans = _plans()
+    model = _model(plans)
     monkeypatch.setattr(
         "alpasim_driver.models.alpamayo2_model.helper.prepare_model_inputs",
         lambda data, _config, _tokenizer: data,
@@ -180,7 +173,7 @@ def test_prediction_selects_the_candidate_matching_the_previous_plan(
     )
     rotations = np.tile(np.eye(3), (NUM_WAYPOINTS, 1, 1))
     previous_plan = plan_in_local_frame(
-        candidates[1],
+        plans[1],
         rotations,
         1_500_000 + np.arange(1, NUM_WAYPOINTS + 1, dtype=np.uint64) * 100_000,
         GeometryPose(np.zeros(3, dtype=np.float32), np.array([0.0, 0.0, 0.0, 1.0])),
@@ -188,8 +181,8 @@ def test_prediction_selects_the_candidate_matching_the_previous_plan(
 
     prediction = model.predict(_prediction_input(previous_plan))
 
-    np.testing.assert_allclose(prediction.selected_positions, candidates[1])
-    np.testing.assert_allclose(prediction.candidate_positions, candidates)
+    np.testing.assert_allclose(prediction.selected_positions, plans[1])
+    np.testing.assert_allclose(prediction.plan_positions, plans)
     assert prediction.reasoning_text == "reasoning 1"
     assert prediction.selected_plan is not None
     np.testing.assert_array_equal(
@@ -222,7 +215,7 @@ def test_stale_camera_keeps_images_but_uses_latest_ego_as_planning_t0(
         route=None,
         navigation=None,
     )
-    model = _model(_candidates())
+    model = _model(_plans())
     captured_camera_images: dict[str, object] = {}
 
     def capture_images(camera_images: object) -> torch.Tensor:
@@ -275,11 +268,11 @@ def test_prediction_rejects_camera_history_entirely_after_latest_ego() -> None:
             r"needs at least one camera frame at or before " r"planning_t0_us=2000000"
         ),
     ):
-        _model(_candidates()).predict(prediction_input)
+        _model(_plans()).predict(prediction_input)
 
 
 def test_preprocess_images_keeps_frames_uint8() -> None:
-    model = _model(_candidates())
+    model = _model(_plans())
     values = np.array([0, 1, 2, 127, 128, 254, 255, 17], dtype=np.uint8)
     image = values.reshape(2, 4, 1).repeat(3, axis=2)
     camera_images = {CAMERA_ID: [(LATEST_TIMESTAMP_US, image)]}
@@ -292,11 +285,11 @@ def test_preprocess_images_keeps_frames_uint8() -> None:
     )
 
 
-def test_prediction_microbatches_six_candidates_in_groups_of_three(
+def test_prediction_microbatches_six_plans_in_groups_of_three(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     forward = 0.1 * np.arange(1, NUM_WAYPOINTS + 1)
-    candidates = np.stack(
+    plans = np.stack(
         [
             np.column_stack(
                 (
@@ -308,8 +301,8 @@ def test_prediction_microbatches_six_candidates_in_groups_of_three(
             for lateral_offset in range(6)
         ]
     )
-    model = _model(candidates)
-    model._trajectory_candidate_microbatch_size = 3
+    model = _model(plans)
+    model._plan_microbatch_size = 3
     monkeypatch.setattr(
         "alpasim_driver.models.alpamayo2_model.helper.prepare_model_inputs",
         lambda data, _config, _tokenizer: data,
@@ -320,7 +313,7 @@ def test_prediction_microbatches_six_candidates_in_groups_of_three(
     )
     rotations = np.tile(np.eye(3), (NUM_WAYPOINTS, 1, 1))
     previous_plan = plan_in_local_frame(
-        candidates[4],
+        plans[4],
         rotations,
         LATEST_TIMESTAMP_US
         + np.arange(1, NUM_WAYPOINTS + 1, dtype=np.uint64) * 100_000,
@@ -329,7 +322,7 @@ def test_prediction_microbatches_six_candidates_in_groups_of_three(
 
     prediction = model.predict(_prediction_input(previous_plan))
 
-    np.testing.assert_allclose(prediction.selected_positions, candidates[4])
+    np.testing.assert_allclose(prediction.selected_positions, plans[4])
     assert prediction.reasoning_text == "reasoning 4"
     assert [
         kwargs["num_traj_samples"] for kwargs in model._model.sample_kwargs_list
@@ -350,7 +343,7 @@ def test_from_config_passes_trajectory_selection_to_the_model(
         checkpoint_path="checkpoint",
         device="cuda",
         num_trajectory_samples=3,
-        trajectory_candidate_microbatch_size=2,
+        plan_microbatch_size=2,
         trajectory_selection=TrajectorySelectionConfig(
             strategy="CLOSEST_3D",
             max_num_distance_points=12,
@@ -367,7 +360,7 @@ def test_from_config_passes_trajectory_selection_to_the_model(
     )
 
     assert init_kwargs["num_traj_samples"] == 3
-    assert init_kwargs["trajectory_candidate_microbatch_size"] == 2
+    assert init_kwargs["plan_microbatch_size"] == 2
     assert init_kwargs["selection_strategy"] is TrajectorySelectionStrategy.CLOSEST_3D
     assert init_kwargs["max_num_distance_points"] == 12
     assert init_kwargs["skip_first_n_distance_points"] == 2

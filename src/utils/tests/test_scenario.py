@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from alpasim_utils.scenario import Rig
+from alpasim_utils.scenario import Rig, VehicleConfig
 
 
 def _identity_matrix() -> list[list[float]]:
@@ -166,3 +166,12 @@ def test_simulation_start_rejects_configured_camera_without_timestamps() -> None
 
     with pytest.raises(ValueError, match="has no frame timestamps"):
         rig.first_camera_frame_ranges_us(["camera_left"])
+
+
+def test_vehicle_config_rig_to_aabb_center() -> None:
+    vehicle_config = VehicleConfig(
+        aabb_x_m=6.0, aabb_y_m=2.0, aabb_z_m=1.0, aabb_x_offset_m=-2.5
+    )
+    pose = vehicle_config.rig_to_aabb_center()
+    assert pose.quat.tolist() == pytest.approx([0.0, 0.0, 0.0, 1.0])
+    assert pose.vec3.tolist() == [0.5, 0.0, 0.5]

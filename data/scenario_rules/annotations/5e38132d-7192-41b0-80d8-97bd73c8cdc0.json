@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-8e9691d4-0a0b-44bd-88c9-316ef126b10a@t0=AUTO": {
+      "artifact_id": "5e38132d-7192-41b0-80d8-97bd73c8cdc0",
+      "controls": [
+        {
+          "id": "16476141-84976521",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              125.9436264038086,
+              51.77410125732422
+            ],
+            [
+              127.82225799560547,
+              49.4798583984375
+            ]
+          ],
+          "elevation_m": -0.8323083221912384,
+          "approach_heading_rad": 0.6861272338894363,
+          "source": "The overhead and roadside signal heads show green on the approach and while the vehicle crosses the stop bar. The full-clip green label includes the obscured opening and the brief period after the heads leave the front camera, as requested in scene review.",
+          "signals": [
+            {
+              "start_us": 9267917000,
+              "end_us": 9287917001,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

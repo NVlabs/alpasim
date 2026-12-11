@@ -13,6 +13,14 @@ package common;
 
 message Empty {}
 
+// A frame in the driver's rollout-local NRE IPC pool. The driver already
+// owns the imported handles. An observation carries no device pointer.
+message CameraBufferLease {
+    string ipc_session_id = 1;
+    uint32 buffer_id = 2;
+    uint64 render_id = 3; // Nonzero and unique within this rollout.
+}
+
 message Quat {
     float w = 1;
     float x = 2;

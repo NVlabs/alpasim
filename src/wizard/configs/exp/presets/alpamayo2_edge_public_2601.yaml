@@ -2,7 +2,7 @@
 
 # Alpamayo 2 Edge closed-loop evaluation matching its model card: 875
 # public_2601 scenes, three rollouts each, one chain of thought with six
-# trajectory candidates, the candidate closest laterally to the previous plan.
+# sampled plans, the plan closest laterally to the previous plan.
 #
 #   uv run alpasim_wizard deploy=<target> topology=<layout> \
 #     +exp/presets=alpamayo2_edge_public_2601 wizard.log_dir=<dir>

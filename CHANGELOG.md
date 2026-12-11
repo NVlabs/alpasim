@@ -2,6 +2,24 @@
 This document lists major updates which change UX and require adaptation.
 It should be sorted by date (more recent on top) and link to MRs which introduce the changes.
 
+## Scenario rules and rollout scoring (11.12.26)
+
+- Enable `scenario_rules=public` to score reviewed stop signs, traffic signals
+  and construction zones in 182 public scene artifacts. Each run saves its
+  matching annotations for re-evaluation. See the [rules and penalties](src/eval/src/eval/scenario_rules/README.md).
+- Rollouts now return the same scene score as `results-summary.json` and an
+  `in_scoring_window` series identifying the samples used. A matching online-map
+  sidecar can supply the map when the scene has no static map.
+- Sampled-plan scoring and driver APIs use `plan` in place of `candidate`.
+  Update `eval.candidate_trajectories` to `eval.plan_trajectories`, metric prefixes
+  from `candidate/` to `plan/`, and `trajectory_candidate_microbatch_size` to
+  `plan_microbatch_size`. The plan scorer also exposes the actors and map used
+  to score a plan.
+- Replace `scenes.suite_groups` with explicit `scenes.suite_ids`,
+  `scenes.suite_configs`, or `scenes.clip_ids`.
+- Drivers that support CUDA IPC can receive RAW camera exposures in renderer-owned
+  GPU buffers. The driver signals when each buffer can be reused.
+
 ## December 2026 public sync updates (04.12.26)
 
 - **Renderer migration**: the default renderer is NuRec 26.10, requiring NVIDIA

@@ -79,7 +79,7 @@ def _start_and_fail(runtime_port: str, log_dir: str) -> None:
         patch.multiple(
             wizard_context,
             discover_gpu_allocation=lambda _: (),
-            fetch_scenes=lambda _: (SimpleNamespace(accepted_scenes=[]), {}),
+            fetch_scenes=lambda _: SimpleNamespace(accepted_scenes=[]),
         ),
         patch.object(wizard_entry.AlpasimWizard, "cast", fail_before_services),
     ):

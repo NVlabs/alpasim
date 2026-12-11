@@ -158,6 +158,17 @@ class OpenLoopCollisionScorerConfig:
 
 
 @dataclass
+class ScenarioRulesScorerConfig:
+    # Directory of optional artifact sidecars, or a required annotation file.
+    # None disables the scorer. Paths are resolved relative to the eval process.
+    annotations_path: str | None = None
+    # Optional run-wide overrides for eval.scenario_rules.core.Thresholds.
+    # For example, {"stop_speed_mps": 0.2} lowers the standstill threshold.
+    # Omitted keys keep their defaults. See scenario_rules/README.md for units and meanings.
+    thresholds: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
 class ScorersConfig:
     min_ade: MinADEScorerConfig = MISSING
     plan_deviation: PlanDeviationScorerConfig = MISSING
@@ -165,6 +176,9 @@ class ScorersConfig:
     open_loop_collision: OpenLoopCollisionScorerConfig = MISSING
     frame_quality: FrameQualityScorerConfig = field(
         default_factory=FrameQualityScorerConfig
+    )
+    scenario_rules: ScenarioRulesScorerConfig = field(
+        default_factory=ScenarioRulesScorerConfig
     )
 
 
@@ -191,7 +205,8 @@ class MetricAggregationModifiersConfig:
 
 @dataclass
 class SceneScoreConfig:
-    # Whether to compute scene scores in results-summary.json.
+    # Whether to compute scene scores (in the runtime's rollout return and in
+    # results-summary.json).
     enabled: bool = True
     # Progress at or above this value receives full progress score.
     progress_saturation_threshold: float = 0.8
@@ -224,10 +239,10 @@ class OnlineMapConfig:
 
 
 @dataclass
-class CandidateTrajectoryConfig:
-    # Score every sampled trajectory of every policy decision (DriveResponse.debug_info.
+class PlanTrajectoryConfig:
+    # Score every sampled trajectory of every policy tick (DriveResponse.debug_info.
     # sampled_trajectories) after the rollout and return the dense
-    # candidate/<channel>/k=<k>/h=<h> series (CandidateTrajectoryScorer) in the rollout
+    # plan/<channel>/k=<k>/h=<h> series (PlanTrajectoryScorer) in the rollout
     # return only: they stay out of metrics.parquet and the aggregated metrics. Offline
     # ASL evaluation has no rollout return and skips this scoring.
     enabled: bool = False
@@ -244,8 +259,8 @@ class EvalConfig:
     # Whether evaluation is enabled. Set to false to skip eval during simulation.
     enabled: bool = True
     online_map: OnlineMapConfig = field(default_factory=OnlineMapConfig)
-    candidate_trajectories: CandidateTrajectoryConfig = field(
-        default_factory=CandidateTrajectoryConfig
+    plan_trajectories: PlanTrajectoryConfig = field(
+        default_factory=PlanTrajectoryConfig
     )
     # Whether to aggregate evaluation results when one or more rollouts failed.
     allow_aggregation_with_failed_rollouts: bool = False

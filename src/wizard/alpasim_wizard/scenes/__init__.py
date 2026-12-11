@@ -23,11 +23,7 @@ from alpasim_wizard.scenes.scene_suite import (
     resolve_scene_suites,
     scene_suite_id_from_csv_path,
 )
-from alpasim_wizard.scenes.sceneset import (
-    USDZManager,
-    resolve_scene_groups,
-    resolve_scene_selection,
-)
+from alpasim_wizard.scenes.sceneset import USDZManager, resolve_scene_selection
 
 __all__ = [
     "CLIP_CATALOG_COLUMNS",
@@ -44,7 +40,6 @@ __all__ = [
     "materialize_scene_selection",
     "merge_clip_catalog_csv",
     "merge_scene_suite_csv",
-    "resolve_scene_groups",
     "resolve_scene_selection",
     "resolve_scene_suites",
     "scene_suite_id_from_csv_path",

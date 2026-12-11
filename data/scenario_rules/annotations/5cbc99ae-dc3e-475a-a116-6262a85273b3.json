@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-e21d7395-cf76-46dd-bdd7-90f48f3c9057@t0=AUTO": {
+      "artifact_id": "5cbc99ae-dc3e-475a-a116-6262a85273b3",
+      "controls": [
+        {
+          "id": "96245815-96510239",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              239.3115997314453,
+              1.2623214721679688
+            ],
+            [
+              239.2484893798828,
+              -1.7977330684661865
+            ]
+          ],
+          "elevation_m": -0.5108914375305176,
+          "approach_heading_rad": -0.020621006941237165,
+          "source": "The linked through heads show green on approach and through the crossing.",
+          "signals": [
+            {
+              "start_us": 182487128000,
+              "end_us": 182503368039,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3d1d39e6-7845-482e-8f96-8c8ac23bda45@t0=AUTO": {
+      "artifact_id": "0c75b458-6e7f-4dfe-b737-9931a32ad995",
+      "controls": [],
+      "regions": [
+        {
+          "id": "3d1d39e6-fenced-building-frontage",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              68.076527,
+              6.226745
+            ],
+            [
+              75.335502,
+              6.513674
+            ],
+            [
+              76.752946,
+              6.602019
+            ],
+            [
+              79.081316,
+              7.811186
+            ],
+            [
+              86.274739,
+              9.288986
+            ],
+            [
+              89.924094,
+              8.631831
+            ],
+            [
+              96.935668,
+              11.306382
+            ],
+            [
+              97.408877,
+              10.042036
+            ],
+            [
+              90.049637,
+              7.287681
+            ],
+            [
+              86.296553,
+              7.939162
+            ],
+            [
+              79.5302,
+              6.538
+            ],
+            [
+              77.1222,
+              5.3035
+            ],
+            [
+              75.4164,
+              5.1661
+            ],
+            [
+              68.1299,
+              4.8778
+            ]
+          ],
+          "start_us": 8606251601,
+          "end_us": 8626184843,
+          "elevation_m": -0.5701,
+          "source": "The left-side posts lead to the fixed fence feet beside the loader, skips and silo. The polygon covers the work side and stops at the post beside the silo."
+        },
+        {
+          "id": "3d1d39e6-container-frontage",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              110.5254,
+              7.7458
+            ],
+            [
+              110.3456,
+              7.7367
+            ],
+            [
+              110.3364,
+              7.9162
+            ],
+            [
+              110.40822,
+              7.919835
+            ],
+            [
+              110.134051,
+              8.993704
+            ],
+            [
+              116.363351,
+              10.584104
+            ],
+            [
+              116.637907,
+              9.508718
+            ],
+            [
+              116.7327,
+              9.5259
+            ],
+            [
+              116.7648,
+              9.349
+            ],
+            [
+              116.5877,
+              9.3169
+            ],
+            [
+              116.572787,
+              9.399083
+            ],
+            [
+              110.519869,
+              7.853715
+            ]
+          ],
+          "start_us": 8606251626,
+          "end_us": 8626184843,
+          "elevation_m": -0.7612,
+          "source": "Two front boards bound a continuous fenced row of cabins and material pallets. The access occupied by vans before the first board is outside this polygon."
+        },
+        {
+          "id": "3d1d39e6-left-footway-barricade",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              179.284491,
+              40.258431
+            ],
+            [
+              193.803227,
+              46.274489
+            ],
+            [
+              193.477844,
+              47.059745
+            ],
+            [
+              178.959109,
+              41.043687
+            ]
+          ],
+          "start_us": 8606251626,
+          "end_us": 8626184843,
+          "elevation_m": -0.9973229263511159,
+          "source": "The left-hand temporary red-and-white rails fence the footway at the downstream works. The keep-out follows the work side between the measured end feet."
+        },
+        {
+          "id": "3d1d39e6-right-footway-barricade",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              188.895588,
+              27.635689
+            ],
+            [
+              196.842996,
+              31.23872
+            ],
+            [
+              197.193967,
+              30.464563
+            ],
+            [
+              189.246559,
+              26.861532
+            ]
+          ],
+          "start_us": 8606251626,
+          "end_us": 8626184843,
+          "elevation_m": -0.7342371058997113,
+          "source": "The right-hand temporary red-and-white rails fence the footway at the downstream works. The keep-out follows the work side between the measured end feet."
+        }
+      ]
+    }
+  }
+}

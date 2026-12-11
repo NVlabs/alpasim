@@ -114,8 +114,8 @@ def test_fetch_scenes_stages_only_artifacts_with_an_accepted_scene(
         MagicMock(return_value=manager),
     )
     monkeypatch.setattr(
-        "alpasim_wizard.context.resolve_scene_groups",
-        MagicMock(return_value=(scenes, {})),
+        "alpasim_wizard.context.resolve_scene_selection",
+        MagicMock(return_value=scenes),
     )
     cfg = SimpleNamespace(
         scenes=SimpleNamespace(
@@ -133,12 +133,11 @@ def test_fetch_scenes_stages_only_artifacts_with_an_accepted_scene(
     )
 
     with caplog.at_level(logging.INFO, logger="alpasim_wizard.context"):
-        materialization, scene_groups = fetch_scenes(cfg)
+        materialization = fetch_scenes(cfg)
 
     assert [scene.scene_key for scene in materialization.accepted_scenes] == [
         "clipgt-a@t0=13000000"
     ]
-    assert scene_groups == {}
     manager.create_sceneset_directory.assert_called_once_with(["uuid-a"])
     assert cfg.scenes.sceneset_path == "scenesets/accepted"
     assert "requested=3 accepted=1 rejected=2 invalid_pct=66.67%" in caplog.text
@@ -163,8 +162,8 @@ def test_fetch_scenes_mounts_external_symlink_targets_in_scene_services(
         MagicMock(return_value=manager),
     )
     monkeypatch.setattr(
-        "alpasim_wizard.context.resolve_scene_groups",
-        MagicMock(return_value=(scenes, {})),
+        "alpasim_wizard.context.resolve_scene_selection",
+        MagicMock(return_value=scenes),
     )
     scene_cache_mount = f"{tmp_path}:/mnt/nre-data"
     cfg = SimpleNamespace(
@@ -230,8 +229,8 @@ def test_fetch_scenes_rejects_unsafe_existing_external_mounts(
         MagicMock(return_value=manager),
     )
     monkeypatch.setattr(
-        "alpasim_wizard.context.resolve_scene_groups",
-        MagicMock(return_value=(scenes, {})),
+        "alpasim_wizard.context.resolve_scene_selection",
+        MagicMock(return_value=scenes),
     )
     scene_cache_mount = f"{tmp_path}:/mnt/nre-data"
     cfg = SimpleNamespace(
@@ -278,8 +277,8 @@ def test_fetch_scenes_fails_before_staging_when_all_scenes_are_invalid(
         MagicMock(return_value=manager),
     )
     monkeypatch.setattr(
-        "alpasim_wizard.context.resolve_scene_groups",
-        MagicMock(return_value=(scenes, {})),
+        "alpasim_wizard.context.resolve_scene_selection",
+        MagicMock(return_value=scenes),
     )
     cfg = SimpleNamespace(
         scenes=SimpleNamespace(
@@ -297,56 +296,6 @@ def test_fetch_scenes_fails_before_staging_when_all_scenes_are_invalid(
     )
 
     with pytest.raises(ValueError, match="All selected scenes are invalid"):
-        fetch_scenes(cfg)
-
-    manager.create_sceneset_directory.assert_not_called()
-
-
-def test_fetch_scenes_rejects_a_group_with_no_accepted_scenes(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    training = _scene("clipgt-training", "uuid-training", 13_000_000)
-    validation = _scene("clipgt-validation", "uuid-validation", 14_000_000)
-    manager = MagicMock()
-    manager.load_timing_metadata.return_value = {
-        "uuid-training": _metadata("uuid-training", "clipgt-training", 20_000_000),
-        "uuid-validation": _metadata(
-            "uuid-validation", "clipgt-validation", 19_733_638
-        ),
-    }
-    monkeypatch.setattr(
-        "alpasim_wizard.context.USDZManager.from_cfg",
-        MagicMock(return_value=manager),
-    )
-    monkeypatch.setattr(
-        "alpasim_wizard.context.resolve_scene_groups",
-        MagicMock(
-            return_value=(
-                [training, validation],
-                {"training": [training], "validation": [validation]},
-            )
-        ),
-    )
-    cfg = SimpleNamespace(
-        scenes=SimpleNamespace(
-            scene_cache=str(tmp_path),
-            local_usdz_dir=None,
-            sceneset_path=None,
-        ),
-        runtime=SimpleNamespace(
-            simulation_config=SimpleNamespace(
-                force_gt_duration_us=1_600_000,
-                n_sim_steps=38,
-                control_timestep_us=200_000,
-            )
-        ),
-    )
-
-    with pytest.raises(
-        ValueError,
-        match="Scene suite group 'validation' has no valid scenes",
-    ):
         fetch_scenes(cfg)
 
     manager.create_sceneset_directory.assert_not_called()

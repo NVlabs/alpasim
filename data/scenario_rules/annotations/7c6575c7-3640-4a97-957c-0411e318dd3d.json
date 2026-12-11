@@ -1,0 +1,137 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-000548db-e266-49e5-a832-6674ab53a615@t0=AUTO": {
+      "artifact_id": "7c6575c7-3640-4a97-957c-0411e318dd3d",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-000548db",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              51.3761,
+              -5.4328
+            ],
+            [
+              65.5291,
+              -10.2685
+            ],
+            [
+              68.6793,
+              -10.4462
+            ],
+            [
+              68.6047,
+              -10.9601
+            ],
+            [
+              65.4227,
+              -10.7769
+            ],
+            [
+              51.2693,
+              -5.9417
+            ]
+          ],
+          "start_us": 9552976873,
+          "end_us": 9572899382,
+          "elevation_m": -0.9456329283446073,
+          "source": "Flexible delineators channel traffic past the right shoulder and retaining slope."
+        },
+        {
+          "id": "source-construction-000548db-left-materials",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              37.652,
+              0.4452
+            ],
+            [
+              42.84,
+              0.6395
+            ],
+            [
+              45.6006,
+              0.6279
+            ],
+            [
+              49.2346,
+              0.5453
+            ],
+            [
+              49.2487,
+              1.1651
+            ],
+            [
+              45.6097,
+              1.2478
+            ],
+            [
+              42.8258,
+              1.2593
+            ],
+            [
+              37.6288,
+              1.0648
+            ]
+          ],
+          "start_us": 9552976873,
+          "end_us": 9572899382,
+          "elevation_m": -0.3509,
+          "source": "Left shoulder storage enclosure. The post road contacts bound the strip on the stacked-material side."
+        },
+        {
+          "id": "source-construction-000548db-center-divider",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              66.6003,
+              -6.1195
+            ],
+            [
+              67.8379,
+              -6.2276
+            ],
+            [
+              70.9163,
+              -6.3586
+            ],
+            [
+              72.3233,
+              -6.4152
+            ],
+            [
+              73.9777,
+              -6.448
+            ],
+            [
+              73.9825,
+              -6.208
+            ],
+            [
+              72.3303,
+              -6.1753
+            ],
+            [
+              70.9263,
+              -6.1188
+            ],
+            [
+              67.8512,
+              -5.9879
+            ],
+            [
+              66.6212,
+              -5.8804
+            ]
+          ],
+          "start_us": 9552976873,
+          "end_us": 9572899382,
+          "elevation_m": -0.7934,
+          "source": "The bases of the center delineators separate two active traffic flows. The polygon covers only the narrow physical marker row."
+        }
+      ]
+    }
+  }
+}

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import datetime
+import errno
 import hashlib
 import json
 import logging
@@ -14,17 +15,18 @@ import socket
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Dict, List, cast
 
 import polars as pl
-from alpasim_utils.types import ClipDataSource
+from alpasim_utils.types import ClipDataSource, Scene
 from alpasim_wizard.context import WizardContext, slurm_array_task_scenes
 from alpasim_wizard.scenes.csv_utils import (
     SCENE_SUITE_COLUMNS,
     normalize_scene_suite_catalog,
 )
 from alpasim_wizard.scenes.scene_suite import scene_suite_id_from_csv_path
-from alpasim_wizard.schema import AlpasimConfig, RunMode, SceneSuiteConfig
+from alpasim_wizard.schema import AlpasimConfig, RunMode
 from alpasim_wizard.telemetry.prometheus import generate_prometheus_configs
 from omegaconf import OmegaConf
 
@@ -42,6 +44,46 @@ CORE_SERVICE_NAMES = (
     "controller",
     "frame_quality",
 )
+
+
+def _snapshot_scenario_rules(
+    sources: list[str], scenes: list[Scene], log_dir: Path
+) -> Path:
+    """Pin one combined registry in the run directory shared by runtime and reeval."""
+    pins = {
+        scene.source.usdz_uuid
+        for scene in scenes
+        if isinstance(scene.source, ClipDataSource)
+    }
+    files = {}
+    for source in sources:
+        for path in Path(source).iterdir():
+            if path.suffix == ".json" and path.stem in pins:
+                if path.name in files:
+                    raise ValueError(
+                        f"Duplicate scenario-rule artifact {path.name} in {source}"
+                    )
+                files[path.name] = path.read_bytes()
+    digest = hashlib.sha256()
+    for name, content in sorted(files.items()):
+        digest.update(name.encode() + b"\0" + hashlib.sha256(content).digest())
+    target = log_dir / "scenario_rules" / digest.hexdigest()
+    if not target.is_dir():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=target.parent) as tmp:
+            snapshot = Path(tmp) / "annotations"
+            snapshot.mkdir()
+            for name, content in files.items():
+                (snapshot / name).write_bytes(content)
+            try:
+                snapshot.rename(target)
+            except OSError as exc:
+                if (
+                    exc.errno not in (errno.EEXIST, errno.ENOTEMPTY)
+                    or not target.is_dir()
+                ):
+                    raise
+    return target.relative_to(log_dir)
 
 
 class ConfigurationManager:
@@ -73,7 +115,7 @@ class ConfigurationManager:
         self._generate_runtime_server_config(container_set, cfg)
 
         self._generate_trafficsim_config(cfg)
-        self._generate_eval_config(cfg)
+        self._generate_eval_config(cfg, context.scene_list)
         self._central_file_sd_path = generate_prometheus_configs(
             self.log_dir,
             run_metadata,
@@ -342,7 +384,7 @@ class ConfigurationManager:
         self._write_config("trafficsim-config.yaml", trafficsim_config)
         logger.debug("Generated trafficsim config")
 
-    def _generate_eval_config(self, cfg: Any) -> None:
+    def _generate_eval_config(self, cfg: AlpasimConfig, scenes: list[Scene]) -> None:
         """Generate evaluation configuration."""
         if not hasattr(cfg, "eval"):
             return
@@ -350,6 +392,16 @@ class ConfigurationManager:
         eval_config = OmegaConf.to_container(cfg.eval, resolve=True)
         assert isinstance(eval_config, dict)
 
+        if cfg.wizard.scenario_rule_sources:
+            rules = eval_config["scorers"].setdefault("scenario_rules", {})
+            if rules.get("annotations_path") is not None:
+                raise ValueError(
+                    "Choose either a scenario_rules preset or an explicit annotations_path"
+                )
+            snapshot = _snapshot_scenario_rules(
+                cfg.wizard.scenario_rule_sources, scenes, self.log_dir
+            )
+            rules["annotations_path"] = str(Path("/mnt/log_dir") / snapshot)
         self._write_config("eval-config.yaml", eval_config)
         logger.debug("Generated eval config")
 
@@ -398,8 +450,6 @@ class ConfigurationManager:
         )
 
         suite_configs = list(cfg.scenes.suite_configs or [])
-        for group in cfg.scenes.suite_groups.values():
-            suite_configs.extend(group)
 
         run_metadata = {
             "run_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -436,14 +486,8 @@ class ConfigurationManager:
 
     def _write_scene_manifest(self, context: WizardContext) -> None:
         """Record selected suite inputs and the resolved scenes."""
-        configured_suites: list[tuple[str | None, SceneSuiteConfig]] = [
-            (None, config) for config in context.cfg.scenes.suite_configs or []
-        ]
-        for name, group in context.cfg.scenes.suite_groups.items():
-            configured_suites.extend((name, config) for config in group)
-
         suites = []
-        for group_name, config in configured_suites:
+        for config in context.cfg.scenes.suite_configs or []:
             path = Path(config.csv_path)
             normalized = normalize_scene_suite_catalog(
                 pl.read_csv(path, infer_schema_length=0),
@@ -456,8 +500,6 @@ class ConfigurationManager:
                 "source_sha256": hashlib.sha256(canonical_csv).hexdigest(),
                 "t0_offset_us": config.t0_offset_us,
             }
-            if group_name is not None:
-                suite["group"] = group_name
             suites.append(suite)
 
         manifest = {
@@ -470,11 +512,6 @@ class ConfigurationManager:
                 for scene in context.scene_list
             ],
         }
-        if context.scene_groups:
-            manifest["scene_groups"] = {
-                name: [scene.scene_key for scene in scenes]
-                for name, scenes in context.scene_groups.items()
-            }
         materialization = context.scene_materialization
         if materialization is not None:
             manifest["scene_materialization"] = {

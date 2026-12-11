@@ -9,12 +9,7 @@ import polars as pl
 import pytest
 from alpasim_utils.types import T0_AUTO, ClipDataSource, Scene
 from alpasim_wizard.scenes.scene_suite import find_scene_suite_csv, resolve_scene_suites
-from alpasim_wizard.scenes.sceneset import (
-    USDZManager,
-    USDZQueryError,
-    resolve_scene_groups,
-    resolve_scene_selection,
-)
+from alpasim_wizard.scenes.sceneset import USDZQueryError, resolve_scene_selection
 from alpasim_wizard.schema import ScenesConfig, SceneSuiteConfig
 from alpasim_wizard.setup_omegaconf import _DEFAULT_CLIP_IDS, update_scene_config
 from hydra import compose, initialize_config_dir
@@ -80,45 +75,6 @@ def test_resolve_scene_suites_preserves_order_and_deduplicates_address(
         Scene(ClipDataSource("clip-a", "uuid-a"), T0_AUTO),
         Scene(ClipDataSource("clip-b", "uuid-b"), 30),
     ]
-
-
-def test_suite_groups_preserve_membership_and_deduplicate_runtime_union(
-    tmp_path: Path,
-) -> None:
-    training = _suite(
-        tmp_path,
-        "training",
-        "clip-a,uuid-a,10\nclip-b,uuid-b,20\n",
-    )
-    validation = _suite(
-        tmp_path,
-        "validation",
-        "clip-b,uuid-b,20\nclip-a,uuid-a,30\n",
-    )
-    config = ScenesConfig(
-        suite_groups={"training": [training], "validation": [validation]},
-        scene_cache=str(tmp_path),
-        clip_catalog_csvs=[],
-        scene_suite_dirs=[],
-    )
-    manager = USDZManager(
-        clip_catalog=_catalog(("clip-a", "uuid-a"), ("clip-b", "uuid-b")),
-        cache_dir=str(tmp_path),
-    )
-
-    scenes, groups = resolve_scene_groups(config, manager)
-
-    assert [scene.scene_key for scene in scenes] == [
-        "clip-a@t0=10",
-        "clip-b@t0=20",
-        "clip-a@t0=30",
-    ]
-    assert {
-        name: [scene.scene_key for scene in group] for name, group in groups.items()
-    } == {
-        "training": ["clip-a@t0=10", "clip-b@t0=20"],
-        "validation": ["clip-b@t0=20", "clip-a@t0=30"],
-    }
 
 
 def test_resolve_scene_suites_rejects_empty_configuration():
@@ -312,36 +268,6 @@ def test_scene_suite_config_cli_override_replaces_inherited_default(
     assert config.scenes.clip_ids is None
     assert Path(config.scenes.suite_configs[0].csv_path).name == "public_2601.csv"
     assert config.scenes.suite_configs[0].t0_offset_us == -1_000_000
-
-
-def test_suite_groups_cli_override_replaces_inherited_default(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    training = tmp_path / "training.csv"
-    validation = tmp_path / "validation.csv"
-    training.touch()
-    validation.touch()
-    override = (
-        "+scenes.suite_groups={"
-        f"training:[{{csv_path:{training}}}],"
-        f"validation:[{{csv_path:{validation}}}]"
-        "}"
-    )
-    config_dir = Path(__file__).parents[1] / "configs"
-    GlobalHydra.instance().clear()
-    with initialize_config_dir(config_dir=str(config_dir), version_base="1.3"):
-        config = compose(config_name="base_config.yaml", overrides=[override])
-
-    _hydra_overrides(monkeypatch, override)
-    update_scene_config(config)
-
-    assert config.scenes.clip_ids is None
-    assert list(config.scenes.suite_groups) == ["training", "validation"]
-
-    config.scenes.limit_to_first_n = 1
-    with pytest.raises(ValueError, match="cannot be combined"):
-        update_scene_config(config)
 
 
 def test_suite_ids_cli_override_normalizes_to_zero_offset(

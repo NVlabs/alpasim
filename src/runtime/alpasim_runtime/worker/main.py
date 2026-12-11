@@ -99,6 +99,7 @@ async def run_single_rollout(
         driver = DriverService(
             ep.driver.address,
             skip=ep.driver.skip,
+            image_transport_profile=job.image_transport_profile,
         )
         physics = PhysicsService(
             ep.physics.address,
@@ -126,6 +127,7 @@ async def run_single_rollout(
                 skip=ep.renderer.skip,
                 camera_catalog=camera_catalog,
                 artifact_paths=artifact_paths,
+                image_transport=driver if job.image_transport_profile else None,
             )
         elif user_config.renderer.kind == RendererKind.video_model:
             if user_config.renderer.video_model_config is None:

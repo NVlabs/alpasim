@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-1920170b-0317-4211-9b7c-1002c9925d7a@t0=AUTO": {
+      "artifact_id": "bd35b1b8-283f-4654-b0be-d26d063b21a2",
+      "controls": [
+        {
+          "id": "16477137-16429280",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              245.75155639648438,
+              11.278078079223633
+            ],
+            [
+              245.76812744140625,
+              8.410958290100098
+            ]
+          ],
+          "elevation_m": -1.1240206360816956,
+          "approach_heading_rad": 0.005779619139485827,
+          "source": "The through heads show green, steady middle amber, then upper red. The red head remains visible on approach.",
+          "signals": [
+            {
+              "start_us": 23523080000,
+              "end_us": 23532658087,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 23532658087,
+              "end_us": 23537691400,
+              "state": "yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 23537691400,
+              "end_us": 23543058073,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

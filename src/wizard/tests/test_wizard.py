@@ -37,7 +37,7 @@ def test_wizard_claims_fixed_runtime_port_before_assigning_ports(
     def fetch_scenes(_):
         with ExitStack() as contender:
             assert next(create_port_assigner(port, claims=contender)) > port
-        return SimpleNamespace(accepted_scenes=[]), {}
+        return SimpleNamespace(accepted_scenes=[])
 
     monkeypatch.setattr("alpasim_wizard.context.fetch_scenes", fetch_scenes)
     monkeypatch.setattr("alpasim_wizard.context.setup_directories", lambda _: None)
@@ -88,7 +88,7 @@ def test_wizard_claims_only_active_telemetry_ports(
     monkeypatch.setattr("alpasim_wizard.context.discover_gpu_allocation", lambda _: ())
     monkeypatch.setattr(
         "alpasim_wizard.context.fetch_scenes",
-        lambda _: (SimpleNamespace(accepted_scenes=[]), {}),
+        lambda _: SimpleNamespace(accepted_scenes=[]),
     )
     monkeypatch.setattr("alpasim_wizard.context.setup_directories", lambda _: None)
 

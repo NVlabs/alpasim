@@ -111,7 +111,6 @@ def _cfg(
         scenes=SimpleNamespace(
             nre_version_string="26.02",
             suite_configs=None,
-            suite_groups={},
             sceneset_path="sceneset-a",
         ),
         services=SimpleNamespace(
@@ -441,38 +440,6 @@ def test_scene_manifest_records_minimal_suite_and_scene_data(
                 "policy_start_us": 8,
             }
         ],
-    }
-
-
-def test_scene_manifest_records_accepted_suite_groups(tmp_path: Path) -> None:
-    training_path = tmp_path / "training.csv"
-    validation_path = tmp_path / "validation.csv"
-    training_path.write_text("clip_id,uuid,event_t0_us\nclipgt-a,uuid-a,10\n")
-    validation_path.write_text("clip_id,uuid,event_t0_us\nclipgt-b,uuid-b,20\n")
-    cfg = _cfg(tmp_path)
-    cfg.scenes.suite_groups = {
-        "training": [SceneSuiteConfig(csv_path=str(training_path))],
-        "validation": [SceneSuiteConfig(csv_path=str(validation_path))],
-    }
-    training = Scene(ClipDataSource("clipgt-a", "uuid-a"), 10)
-    validation = Scene(ClipDataSource("clipgt-b", "uuid-b"), 20)
-    context = _context(cfg)
-    context.scene_list = [training, validation]
-    context.scene_groups = {
-        "training": (training,),
-        "validation": (validation,),
-    }
-
-    ConfigurationManager(str(tmp_path))._write_scene_manifest(context)
-
-    manifest = yaml.safe_load((tmp_path / "scene-manifest.yaml").read_text())
-    assert [suite["group"] for suite in manifest["scene_suites"]] == [
-        "training",
-        "validation",
-    ]
-    assert manifest["scene_groups"] == {
-        "training": ["clipgt-a@t0=10"],
-        "validation": ["clipgt-b@t0=20"],
     }
 
 

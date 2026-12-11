@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-d4b54366-1289-4d6a-a788-f930e0f6a9a1@t0=AUTO": {
+      "artifact_id": "affd617b-2b45-4fa0-8969-6b5a7cdbcfcc",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-d4b54366",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              179.6047,
+              -45.7296
+            ],
+            [
+              199.4895,
+              -53.9694
+            ],
+            [
+              206.5592,
+              -57.2327
+            ],
+            [
+              212.6221,
+              -59.5987
+            ],
+            [
+              220.6274,
+              -63.1994
+            ],
+            [
+              222.8899,
+              -63.836
+            ],
+            [
+              227.9214,
+              -66.1586
+            ],
+            [
+              227.5497,
+              -66.9999
+            ],
+            [
+              222.5201,
+              -64.6782
+            ],
+            [
+              220.2584,
+              -64.042
+            ],
+            [
+              212.2544,
+              -60.4419
+            ],
+            [
+              206.1906,
+              -58.0754
+            ],
+            [
+              199.12,
+              -54.8118
+            ],
+            [
+              179.2391,
+              -46.5737
+            ]
+          ],
+          "start_us": 2239054422277,
+          "end_us": 2239074188936,
+          "elevation_m": -2.7145815580795984,
+          "source": "Right side of the post line protecting the fenced intersection work area. Ends at the approach to the turning lane."
+        }
+      ]
+    }
+  }
+}

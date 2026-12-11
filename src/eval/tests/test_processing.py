@@ -2,6 +2,7 @@
 # Copyright (c) 2025-2026 NVIDIA Corporation
 
 import json
+import math
 import os
 import pathlib
 import subprocess
@@ -1108,6 +1109,10 @@ class TestAggregateAndWriteMetricsResultsTxt:
             "dist_to_gt_trajectory": None,
             "lateral_dist_to_gt_trajectory": None,
             "left_corridor_laterally": None,
+            "scenario_rules_entry_prohibition_violation": None,
+            "scenario_rules_keep_out_overlap_m2": None,
+            "scenario_rules_stop_sign_penalty": None,
+            "scenario_rules_traffic_light_penalty": None,
             "gt_dist_traveled_m": None,
         }
 
@@ -1359,3 +1364,113 @@ class TestCorridorExcursionScoring:
         assert rollout["failure_reason"] == "collision_at_fault"
         assert rollout["passed"] is False
         assert rollout["score"] == 0.0
+
+
+def test_entry_prohibition_counts_once_per_affected_trajectory():
+
+    # Entry alone, entry plus collision, and an older unannotated drive.
+    df = pl.DataFrame(
+        {
+            "run_uuid": ["r"] * 3,
+            "rollout_uid": [1] * 3,
+            "dist_traveled_m": [1000] * 3,
+            "offroad_or_collision": [0, 1, 0],
+            "offroad_or_collision_at_fault": [0, 1, 0],
+            "scenario_rules_entry_prohibition_violation": [1, 1, None],
+        }
+    )
+    result = get_avg_dist_between_incidents(df).row(0, named=True)
+    assert result["avg_dist_between_incidents_at_fault"] == 1.5
+    assert result["avg_dist_between_incidents"] == 1.5
+
+
+def test_keep_out_area_counts_one_incident_per_failed_drive():
+
+    df = pl.DataFrame(
+        {
+            "run_uuid": ["r"] * 4,
+            "rollout_uid": [1] * 4,
+            "dist_traveled_m": [1000] * 4,
+            "offroad_or_collision": [0] * 4,
+            "offroad_or_collision_at_fault": [0] * 4,
+            "scenario_rules_keep_out_overlap_m2": [0.01, 4.0, None, 0.0],
+            "scenario_rules_entry_prohibition_violation": [0, 1, None, 0],
+        }
+    )
+    result = get_avg_dist_between_incidents(df).row(0, named=True)
+    assert result["avg_dist_between_incidents_at_fault"] == 2.0
+
+
+def test_only_failing_stop_outcomes_count_as_incidents_at_fault():
+    from eval.scenario_rules.core import STOP_SIGN_PENALTIES, TRAFFIC_LIGHT_PENALTIES
+
+    outcomes = ["FULL_STOP", "ROLLING_STOP", "CROSSED_WAIT_LINE", "DID_NOT_STOP"]
+    df = pl.DataFrame(
+        {
+            "run_uuid": ["r"] * 10,
+            "rollout_uid": list(range(10)),
+            "dist_traveled_m": [1000] * 10,
+            "offroad_or_collision": [0] * 10,
+            "offroad_or_collision_at_fault": [0] * 10,
+            # Rollouts 0-3 meet a stop sign, 4-7 a red light, 8 and 9 neither.
+            "scenario_rules_stop_sign_penalty": [
+                STOP_SIGN_PENALTIES[o] for o in outcomes
+            ]
+            + [None] * 6,
+            "scenario_rules_traffic_light_penalty": [None] * 4
+            + [TRAFFIC_LIGHT_PENALTIES[o] for o in outcomes]
+            + [None] * 2,
+        }
+    )
+    result = get_avg_dist_between_incidents(df)
+    at_fault = dict(
+        zip(result["rollout_uid"], result["avg_dist_between_incidents_at_fault"])
+    )
+    # A rolling stop only fails the rollout at a red light; the lesser outcomes
+    # lower the score without counting as incidents.
+    assert {uid for uid, km in at_fault.items() if km == 1.0} == {3, 5, 7}
+    assert all(km == math.inf for uid, km in at_fault.items() if uid not in {3, 5, 7})
+
+
+def test_rule_incident_ends_distance_and_only_evaluated_crossings_enter_rate(
+    unified_metrics_df,
+):
+    source = unified_metrics_df.filter(
+        (pl.col("run_uuid") == "uuid1") & (pl.col("rollout_id") == "rollout1")
+    )
+    source = source.with_columns(
+        pl.when(
+            pl.col("name").is_in(
+                ["offroad", "collision_any", "collision_lateral", "collision_front"]
+            )
+        )
+        .then(0.0)
+        .otherwise(pl.col("values"))
+        .alias("values")
+    )
+    frames = source.filter(pl.col("name") == "eval_relevant")
+    evaluated = (pl.col("scene_key") == "clip1@t0=AUTO") & (
+        pl.col("timestamps_us") >= 2000
+    )
+    violation = frames.with_columns(
+        pl.lit("scenario_rules_stop_sign_violation_any").alias("name"),
+        evaluated.alias("valid"),
+        evaluated.cast(pl.Float64).alias("values"),
+    )
+    penalty = frames.with_columns(
+        pl.lit("scenario_rules_stop_sign_penalty").alias("name"),
+        evaluated.cast(pl.Float64).alias("values"),
+    )
+    result = aggregate_and_write_metrics_results_txt(
+        pl.concat([source, violation, penalty], how="vertical_relaxed")
+    )
+    rows = result.df_wide_avg_t.sort("scene_key")
+    assert rows["dist_traveled_m"].to_list() == [2.0, 30.0]
+    assert rows["scenario_rules_stop_sign_violation_any"].to_list() == [1.0, None]
+    run = result.df_wide_avg_t_clip_rollout.row(0, named=True)
+    assert run["scenario_rules_stop_sign_violation_any"] == 1.0
+    assert (
+        run["avg_dist_between_incidents"]
+        == run["avg_dist_between_incidents_at_fault"]
+        == 0.032
+    )

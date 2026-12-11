@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-4969ac16-f08c-4231-a4d4-8a5b46422f76@t0=AUTO": {
+      "artifact_id": "f92a234e-06e0-495e-b6a6-2096224d6bd2",
+      "controls": [
+        {
+          "id": "74063277-74278182",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              10.243812561035156,
+              1.2351151704788208
+            ],
+            [
+              10.130931854248047,
+              -2.2237496376037598
+            ]
+          ],
+          "approach_heading_rad": -0.032623610316170934,
+          "elevation_m": -0.026965190190821886,
+          "source": "The two heads explicitly linked to the median-side left-turn stop bar switch from red to green left arrows together.",
+          "signals": [
+            {
+              "start_us": 12202596000,
+              "end_us": 12207147171,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "left"
+            },
+            {
+              "start_us": 12207147171,
+              "end_us": 12217280506,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -10,6 +10,8 @@
 !src/utils_rs/**
 !src/ddb/**
 !src/eval/**
+!src/frame_quality/**
+!data/scenario_rules/annotations/**
 !src/physics/**
 !src/controller/**
 !src/tools/**

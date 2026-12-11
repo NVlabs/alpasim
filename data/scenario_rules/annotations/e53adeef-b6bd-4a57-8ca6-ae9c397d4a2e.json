@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-b8d73ce0-1728-4a80-9722-7b841f55157c@t0=AUTO": {
+      "artifact_id": "e53adeef-b6bd-4a57-8ca6-ae9c397d4a2e",
+      "controls": [
+        {
+          "id": "58173353-39249777",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              96.87722778320312,
+              1.547836184501648
+            ],
+            [
+              96.80895233154297,
+              -2.055324077606201
+            ]
+          ],
+          "approach_heading_rad": -0.018946501650596654,
+          "elevation_m": 0.8002407252788544,
+          "signals": [
+            {
+              "start_us": 119658703000,
+              "end_us": 119678703001,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          },
+          "source": "The forward through heads display green continuously from the opening through the approach and crossing. Review carries the last visible green after the heads pass overhead."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-881b9dd6-7e2c-4c48-b270-cce2dc790b34@t0=AUTO": {
+      "artifact_id": "4bab65e6-43e2-4ee8-b732-47adb044ede1",
+      "controls": [
+        {
+          "id": "61190156-61335884",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              22.419649124145508,
+              1.501967191696167
+            ],
+            [
+              22.346622467041016,
+              -1.9084336757659912
+            ]
+          ],
+          "elevation_m": 0.1390375941991806,
+          "approach_heading_rad": -0.021409652935043363,
+          "source": "The three circular indications governing the through lane show green until the vehicle passes.",
+          "signals": [
+            {
+              "start_us": 9170159000,
+              "end_us": 9180686030,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

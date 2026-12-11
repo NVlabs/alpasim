@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2387cbf7-1d05-4854-8c20-d3ed91d1bffe@t0=AUTO": {
+      "artifact_id": "02c765a1-7733-4751-9d14-77432bf8cb14",
+      "controls": [
+        {
+          "id": "72908375-74554478",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              198.606201171875,
+              15.508430480957031
+            ],
+            [
+              198.71714782714844,
+              12.262134552001953
+            ]
+          ],
+          "elevation_m": 13.110361099243164,
+          "approach_heading_rad": 0.0341630867255066,
+          "source": "The linked heads show green under the elevated roadway; the telephoto view distinguishes the green lamp in the opening approach.",
+          "signals": [
+            {
+              "start_us": 695389051000,
+              "end_us": 695409041288,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

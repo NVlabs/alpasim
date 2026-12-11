@@ -98,3 +98,68 @@ def test_score_rollout_forward_corridor_exit_does_not_fail() -> None:
 
     assert result.failure_reason is None
     assert result.score == 1.0
+
+
+@pytest.mark.parametrize("confirmed, expected", [(1.0, 0.0), (0.0, 1.0), (None, 1.0)])
+def test_only_confirmed_entry_affects_nudge_score(confirmed, expected):
+    row = _score_row(
+        progress_clipped_rel=1.0,
+        wrong_lane=1.0,
+        scenario_rules_entry_prohibition_violation=confirmed,
+    )
+    result = score_rollout(row, SceneScoreConfig())
+    assert result.score == expected
+    assert result.failure_reason == ("entry_prohibition" if confirmed else None)
+
+
+@pytest.mark.parametrize(
+    "overlap, failed", [(None, False), (0.0, False), (1e-8, True), (7.2, True)]
+)
+def test_positive_keep_out_area_fails_rollout(overlap, failed):
+    row = _score_row(scenario_rules_keep_out_overlap_m2=overlap)
+    result = score_rollout(row, SceneScoreConfig())
+    assert result.failure_reason == ("keep_out" if failed else None)
+    assert result.score == (0 if failed else result.progress_score)
+
+
+@pytest.mark.parametrize(
+    ("penalty", "expected", "reason"),
+    [
+        (None, 0.5, None),
+        (0, 0.5, None),
+        (0.10, 0.45, None),
+        (0.15, 0.425, None),
+        (1, 0, "did_not_stop"),
+    ],
+)
+def test_stop_penalty_scales_progress_score(penalty, expected, reason):
+    result = score_rollout(
+        _score_row(scenario_rules_stop_sign_penalty=penalty), SceneScoreConfig()
+    )
+    assert result.progress_score == 0.5
+    assert result.score == pytest.approx(expected)
+    assert result.failure_reason == reason
+
+
+@pytest.mark.parametrize(
+    ("stop_penalty", "light_penalty", "expected", "reason"),
+    [
+        (0.10, 0.15, 0.425, None),
+        (0.15, 0.10, 0.425, None),
+        (0, 0.15, 0.425, None),
+        (0, 1, 0, "ran_red_light"),
+        (1, 0.15, 0, "did_not_stop"),
+    ],
+)
+def test_worst_stop_or_red_light_penalty_scales_progress_score(
+    stop_penalty, light_penalty, expected, reason
+):
+    result = score_rollout(
+        _score_row(
+            scenario_rules_stop_sign_penalty=stop_penalty,
+            scenario_rules_traffic_light_penalty=light_penalty,
+        ),
+        SceneScoreConfig(),
+    )
+    assert result.score == pytest.approx(expected)
+    assert result.failure_reason == reason

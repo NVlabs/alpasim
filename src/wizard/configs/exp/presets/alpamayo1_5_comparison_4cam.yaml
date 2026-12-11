@@ -1,6 +1,6 @@
 # @package _global_
 
-# Four-camera, six-candidate Alpamayo 1.5 comparison matching the established
+# Four-camera, six-plan Alpamayo 1.5 comparison matching the established
 # public_2601 evaluation: left cross, front wide, right cross, and front tele.
 
 wizard:

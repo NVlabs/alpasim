@@ -1,0 +1,117 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-8d934ecf-1e4a-42ed-b66f-6e41c551880c@t0=AUTO": {
+      "artifact_id": "23118166-cade-44d4-b9ba-8ed826b4fd43",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-8d934ecf",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              9.0374,
+              5.0493
+            ],
+            [
+              30.9583,
+              4.7945
+            ],
+            [
+              44.0581,
+              5.0727
+            ],
+            [
+              49.4429,
+              4.7522
+            ],
+            [
+              60.7137,
+              4.7365
+            ],
+            [
+              68.6766,
+              4.605
+            ],
+            [
+              86.6839,
+              4.5283
+            ],
+            [
+              107.0149,
+              4.5773
+            ],
+            [
+              121.516,
+              4.5748
+            ],
+            [
+              130.3258,
+              4.7006
+            ],
+            [
+              138.6613,
+              4.3973
+            ],
+            [
+              146.6232,
+              4.5554
+            ],
+            [
+              143.7822,
+              5.9444
+            ],
+            [
+              138.6613,
+              7.4658
+            ],
+            [
+              130.3258,
+              7.7356
+            ],
+            [
+              121.516,
+              8.0767
+            ],
+            [
+              107.0149,
+              7.6473
+            ],
+            [
+              86.6839,
+              7.9402
+            ],
+            [
+              68.6766,
+              6.541
+            ],
+            [
+              60.7137,
+              7.5322
+            ],
+            [
+              49.4429,
+              7.7662
+            ],
+            [
+              44.0581,
+              7.4855
+            ],
+            [
+              30.9583,
+              7.3708
+            ],
+            [
+              7.6261,
+              7.4428
+            ]
+          ],
+          "start_us": 15117421000,
+          "end_us": 15137421001,
+          "elevation_m": 0.2109,
+          "source": "The two rows of striped delineators enclose the shoulder beside the parked work trucks. The polygon follows the weighted bases on both sides from the opening view to the final posts before the grass island. Original camera ground contacts, multiframe tracks and the pinned rig locate both boundaries."
+        }
+      ]
+    }
+  }
+}

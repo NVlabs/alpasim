@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-1c7e2423-77d7-40b6-bf26-f36fb8ebcf52@t0=AUTO": {
+      "artifact_id": "43ed716a-bb63-4716-ab10-16d732b2f1bd",
+      "controls": [
+        {
+          "id": "71565044-74497114",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              119.48593139648438,
+              -1.6060240268707275
+            ],
+            [
+              119.53527069091797,
+              -4.598931789398193
+            ]
+          ],
+          "elevation_m": -0.33873869478702545,
+          "approach_heading_rad": 0.016483911117162735,
+          "source": "The three linked forward signal heads govern the through-lane wait line at the near edge of the painted pedestrian crossing. In the original front-wide recording they change from green to yellow, then red, and remain red through the final exposure.",
+          "signals": [
+            {
+              "start_us": 4820259715533,
+              "end_us": 4820263782192,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 4820263815522,
+              "end_us": 4820267782198,
+              "state": "yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 4820267815528,
+              "end_us": 4820279682190,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase bounds use original front-wide shutter-end timestamps for this ClipGT recording. The signal heads were identified using the pinned rig poses and camera calibration. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

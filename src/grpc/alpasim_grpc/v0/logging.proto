@@ -131,5 +131,7 @@ message LogEntry {
         egodriver.VectorizedObservation vectorized_observation = 32;
 
         egodriver.NavigationInstruction navigation_instruction = 33;
+        nurec.grpc.protos.sensorsim.CameraRenderRequest camera_render_request = 34;
+        nurec.grpc.protos.sensorsim.BatchCameraRenderRequest batch_camera_render_request = 35;
     }
 }

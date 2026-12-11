@@ -1073,33 +1073,3 @@ def resolve_scene_selection(
     if config.limit_to_first_n > 0:
         scenes = scenes[: config.limit_to_first_n]
     return scenes
-
-
-def resolve_scene_groups(
-    config: ScenesConfig,
-    manager: USDZManager,
-) -> tuple[list[Scene], dict[str, list[Scene]]]:
-    """Return ``(runtime_scenes, scenes_by_group)`` for the configured selection.
-
-    ``runtime_scenes`` is the scene-key-deduplicated union in group traversal
-    order. ``scenes_by_group`` preserves each group's resolved scenes, including
-    scenes shared by multiple groups. Without groups, the second value is empty.
-    """
-    if not config.suite_groups:
-        return resolve_scene_selection(config, manager), {}
-
-    groups = {
-        name: manager.query_by_scene_suites(list(suite_configs))
-        for name, suite_configs in config.suite_groups.items()
-    }
-    scenes_by_key: dict[str, Scene] = {}
-    for scenes in groups.values():
-        for scene in scenes:
-            previous = scenes_by_key.get(scene.scene_key)
-            if previous is not None and previous != scene:
-                raise ValueError(
-                    f"Scene key {scene.scene_key!r} resolves to conflicting scenes: "
-                    f"{previous!r} and {scene!r}"
-                )
-            scenes_by_key.setdefault(scene.scene_key, scene)
-    return list(scenes_by_key.values()), groups

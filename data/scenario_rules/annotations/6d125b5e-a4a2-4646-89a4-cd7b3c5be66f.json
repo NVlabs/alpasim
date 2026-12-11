@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-1920170b-0317-4211-9b7c-1002c9925d7a@t0=AUTO": {
+      "artifact_id": "6d125b5e-a4a2-4646-89a4-cd7b3c5be66f",
+      "controls": [
+        {
+          "id": "16477137-16429280",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              245.75155639648438,
+              11.278078079223633
+            ],
+            [
+              245.76812744140625,
+              8.410958290100098
+            ]
+          ],
+          "elevation_m": -1.1240206360816956,
+          "approach_heading_rad": 0.005779619139485827,
+          "source": "Both governing signals show green on the approach, change to amber at 9.57 s and show red at 14.60 s. The roadside signal remains red as ego waits through the final exposure.",
+          "signals": [
+            {
+              "start_us": 23523080000,
+              "end_us": 23532658087,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 23532658087,
+              "end_us": 23537691400,
+              "state": "yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 23537691400,
+              "end_us": 23543080001,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

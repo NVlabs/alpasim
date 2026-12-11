@@ -1,0 +1,68 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-eb18182f-574f-4826-85bf-f9380c281d52@t0=AUTO": {
+      "artifact_id": "c6044995-24d6-447d-9056-ea93529febfc",
+      "controls": [
+        {
+          "id": "20808188-20919230",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              66.37332153320312,
+              1.77156400680542
+            ],
+            [
+              66.58429718017578,
+              -1.3065266609191895
+            ]
+          ],
+          "elevation_m": 0.19839603453874588,
+          "approach_heading_rad": 0.06843404515488088,
+          "source": "The linked group at the first approach is green through the crossing.",
+          "signals": [
+            {
+              "start_us": 7449384000,
+              "end_us": 7455891025,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        },
+        {
+          "id": "20808217-35556783",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              230.74757385253906,
+              13.501065254211426
+            ],
+            [
+              231.29379272460938,
+              10.611797332763672
+            ]
+          ],
+          "elevation_m": 0.39795511960983276,
+          "approach_heading_rad": 0.18684581324179525,
+          "source": "At the second stop bar the straight arrow and its associated head show green for the through lane. The telephoto camera resolves the distant signal in the opening.",
+          "signals": [
+            {
+              "start_us": 7449384000,
+              "end_us": 7469357680,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "straight"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

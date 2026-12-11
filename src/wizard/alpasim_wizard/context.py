@@ -24,7 +24,7 @@ from .scenes import (
     SceneMaterialization,
     USDZManager,
     materialize_scene_selection,
-    resolve_scene_groups,
+    resolve_scene_selection,
 )
 from .scenes.sceneset import scan_local_usdz_directory
 from .schema import AlpasimConfig, ContainerConfig, RunMethod, RunMode
@@ -142,13 +142,11 @@ def _mount_external_scene_artifacts(
     ]
 
 
-def fetch_scenes(
-    cfg: AlpasimConfig,
-) -> tuple[SceneMaterialization, dict[str, tuple[Scene, ...]]]:
+def fetch_scenes(cfg: AlpasimConfig) -> SceneMaterialization:
     """Materialize config-feasible scenes and stage accepted artifacts once."""
     Path(cfg.scenes.scene_cache).mkdir(parents=True, exist_ok=True)
     manager = USDZManager.from_cfg(cfg.scenes)
-    scenes, requested_groups = resolve_scene_groups(cfg.scenes, manager)
+    scenes = resolve_scene_selection(cfg.scenes, manager)
     simulation_config = cfg.runtime.simulation_config
     materialization = materialize_scene_selection(
         scenes,
@@ -182,15 +180,6 @@ def fetch_scenes(
             f"rejections={materialization.rejection_counts}"
         )
 
-    accepted_scene_keys = {scene.scene_key for scene in materialization.accepted_scenes}
-    accepted_groups = {
-        name: tuple(scene for scene in group if scene.scene_key in accepted_scene_keys)
-        for name, group in requested_groups.items()
-    }
-    for name, group in accepted_groups.items():
-        if not group:
-            raise ValueError(f"Scene suite group {name!r} has no valid scenes")
-
     cfg.scenes.external_artifact_mounts = []
 
     # Create sceneset directory if not using local USDZ directory
@@ -221,7 +210,7 @@ def fetch_scenes(
         )
 
     cfg.scenes.sceneset_path = sceneset_dir_relative_path
-    return materialization, accepted_groups
+    return materialization
 
 
 def detect_gpus() -> int:
@@ -338,7 +327,6 @@ class WizardContext:
     # Expensive operations (only loaded when needed for actual execution)
     scene_list: list[Scene] = field(default_factory=list)
     scene_materialization: SceneMaterialization | None = None
-    scene_groups: dict[str, tuple[Scene, ...]] = field(default_factory=dict)
 
     def resolve_gpu_slot(self, slot: int) -> int:
         """Resolve an allocation-relative topology slot to a device ID."""
@@ -369,7 +357,7 @@ class WizardContext:
                     f"Wizard could not claim requested runtime TCP port {runtime_port} "
                     f"(Slurm job {cfg.wizard.slurm_job_id}, pid {os.getpid()})"
                 )
-        scene_materialization, scene_groups = fetch_scenes(cfg)
+        scene_materialization = fetch_scenes(cfg)
         nr_workers = int(cfg.runtime.nr_workers)
         runtime_started = "runtime" in (cfg.wizard.run_sim_services or [])
         port_assigner = create_port_assigner(
@@ -394,7 +382,6 @@ class WizardContext:
             gpu_allocation=gpu_allocation,
             scene_list=list(scene_materialization.accepted_scenes),
             scene_materialization=scene_materialization,
-            scene_groups=scene_groups,
         )
         if cfg.wizard.prometheus.start_prometheus:
             logger.info(

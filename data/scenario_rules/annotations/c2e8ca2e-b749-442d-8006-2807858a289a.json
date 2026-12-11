@@ -1,0 +1,52 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-a5414a7e-00de-41ad-ae50-874dc811fb2c@t0=AUTO": {
+      "artifact_id": "c2e8ca2e-b749-442d-8006-2807858a289a",
+      "controls": [
+        {
+          "id": "17734117-18036837",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              101.1731948852539,
+              9.260673522949219
+            ],
+            [
+              101.1614990234375,
+              5.8439226150512695
+            ]
+          ],
+          "elevation_m": -0.14476273953914642,
+          "approach_heading_rad": -0.0034230812984653147,
+          "source": "The upper red remains lit during the red-and-yellow preparation at the dedicated turn lane. The green left arrow comes on at release.",
+          "signals": [
+            {
+              "start_us": 4541303000,
+              "end_us": 4553798136,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 4553798136,
+              "end_us": 4554798154,
+              "state": "red_yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 4554798154,
+              "end_us": 4559998154,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

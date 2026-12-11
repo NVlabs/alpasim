@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-738f3e44-120e-4a27-be44-b114795ab3cb@t0=AUTO": {
+      "artifact_id": "4d25b9c1-9e78-4e3f-bae1-972bfa76cf7f",
+      "controls": [
+        {
+          "id": "74336628-74860317",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              112.22893524169922,
+              6.084240913391113
+            ],
+            [
+              112.36042785644531,
+              2.811506986618042
+            ]
+          ],
+          "approach_heading_rad": 0.040156618423532735,
+          "elevation_m": -11.454713821411133,
+          "signals": [
+            {
+              "start_us": 25361323000,
+              "end_us": 25381299848,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          },
+          "source": "The telephoto camera resolves the upper red lamp on the approach where the wide view is dark. Red persists to the final frame."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

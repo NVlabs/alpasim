@@ -73,6 +73,8 @@ class PendingRolloutJob:
     retry_attempt: int = 0
     # Creation time (monotonic clock); basis for scheduler-wait telemetry.
     enqueued_at: float = field(default_factory=monotonic)
+    image_transport_profile: str = ""
+    raw_renderer_by_driver: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -98,6 +100,8 @@ class AssignedRolloutJob:
     session_seed: int = 0
     # Serialized parent ego history, or None for an ordinary rollout.
     ego_history_bytes: bytes | None = None
+    # Internal storage contract bound by the original request admission.
+    image_transport_profile: str = ""
 
 
 @dataclass

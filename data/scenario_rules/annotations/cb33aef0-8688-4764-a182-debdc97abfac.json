@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2854bbf0-3dac-431a-9e48-4c26ebcd1c77@t0=AUTO": {
+      "artifact_id": "cb33aef0-8688-4764-a182-debdc97abfac",
+      "controls": [
+        {
+          "id": "xodr-stopline-529-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              37.79009192709622,
+              154.2307449298912
+            ],
+            [
+              40.6552078407614,
+              153.5112157868108
+            ]
+          ],
+          "elevation_m": -6.701682365593172,
+          "approach_heading_rad": 1.3247502858842288,
+          "source": "Original front-wide and telephoto source review. The XML target bar aligns with the stopping boundary in the through lane beside the split. Both governing heads show their upper red lamp.",
+          "signals": [
+            {
+              "start_us": 8687213037,
+              "end_us": 8695213031,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -58,13 +58,21 @@ class AddressPool:
                     self._slots.append(ServiceAddress(addr, skip=False))
                     self._total_capacity += 1
 
-    def try_acquire(self) -> ServiceAddress | None:
+    def try_acquire(
+        self, *, addresses: set[str] | None = None
+    ) -> ServiceAddress | None:
         """Non-blocking acquire. Returns None if no slots available."""
         if self.skip:
             return ServiceAddress("skip", skip=True)
         if not self._slots:
             return None
-        return self._slots.popleft()
+        if addresses is None:
+            return self._slots.popleft()
+        for index, slot in enumerate(self._slots):
+            if slot.address in addresses:
+                del self._slots[index]
+                return slot
+        return None
 
     def route_unreserved(self) -> ServiceAddress:
         """Choose an address round-robin without consuming a capacity slot."""
@@ -102,13 +110,7 @@ class AddressPool:
 
     def try_acquire_for_address(self, address: str) -> ServiceAddress | None:
         """Acquire a free slot for a specific *address*, or ``None`` if unavailable."""
-        if self.skip:
-            return ServiceAddress("skip", skip=True)
-        for i, slot in enumerate(self._slots):
-            if slot.address == address:
-                del self._slots[i]
-                return slot
-        return None
+        return self.try_acquire(addresses={address})
 
     @property
     def total_capacity(self) -> int | None:
@@ -121,13 +123,15 @@ class AddressPool:
 def try_acquire_all(
     pools: dict[str, AddressPool],
     renderer_slot: ServiceAddress | None = None,
+    *,
+    driver_addresses: set[str] | None = None,
 ) -> dict[str, ServiceAddress] | None:
     """
     Atomically acquire one slot from every pool.
 
     When *renderer_slot* is provided, it is used directly for the
     ``renderer`` pool instead of acquiring a new slot.  All other pools
-    use regular FIFO.
+    use regular FIFO. If driver_addresses is set, only those drivers can be acquired.
 
     If any pool has no free slot, releases all already-acquired slots
     (including a pre-acquired *renderer_slot*) and returns ``None``.
@@ -139,7 +143,11 @@ def try_acquire_all(
     for name, pool in pools.items():
         if name in acquired:
             continue
-        slot = pool.try_acquire()
+        slot = (
+            pool.try_acquire(addresses=driver_addresses)
+            if name == "driver" and driver_addresses is not None
+            else pool.try_acquire()
+        )
         if slot is None:
             # Roll back: release everything acquired so far
             for prev_name, prev_slot in acquired.items():

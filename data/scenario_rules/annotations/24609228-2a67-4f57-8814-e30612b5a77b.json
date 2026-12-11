@@ -1,0 +1,73 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-98027855-ae64-4e26-8cb6-086d97c4586a@t0=AUTO": {
+      "artifact_id": "24609228-2a67-4f57-8814-e30612b5a77b",
+      "controls": [
+        {
+          "id": "174034098-67836512",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              23.275497436523438,
+              1.3955068588256836
+            ],
+            [
+              23.312482833862305,
+              -1.6418077945709229
+            ]
+          ],
+          "elevation_m": -0.21290871500968933,
+          "approach_heading_rad": 0.012176403719593241,
+          "source": "At the first intersection the three governing heads stay green until ego passes beneath them.",
+          "signals": [
+            {
+              "start_us": 9123446497,
+              "end_us": 9128446492,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        },
+        {
+          "id": "174032285-67836416",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              170.02633666992188,
+              1.2661092281341553
+            ],
+            [
+              170.00535583496094,
+              -1.8016451597213745
+            ]
+          ],
+          "elevation_m": 0.501242384314537,
+          "approach_heading_rad": -0.006839044199266493,
+          "source": "At the second intersection the distant heads initially show red, then switch to green together. Their phase is independent of the first stop bar.",
+          "signals": [
+            {
+              "start_us": 9123446497,
+              "end_us": 9127879808,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 9127879808,
+              "end_us": 9143446488,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

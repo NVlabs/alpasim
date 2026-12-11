@@ -1,0 +1,175 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-00eb506e-de3a-407c-8a76-c763de8dc0d8@t0=AUTO": {
+      "artifact_id": "3b982414-b1e9-4223-b9d1-3c6beae7138a",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-00eb506e-far-corner-and-barriers",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              144.8815,
+              9.8633
+            ],
+            [
+              145.5937,
+              11.306
+            ],
+            [
+              146.5864,
+              12.415
+            ],
+            [
+              148.8499,
+              13.4559
+            ],
+            [
+              149.592,
+              13.9691
+            ],
+            [
+              159.5146,
+              15.6776
+            ],
+            [
+              159.6843,
+              14.6921
+            ],
+            [
+              149.7963,
+              12.9902
+            ],
+            [
+              149.3084,
+              12.5672
+            ],
+            [
+              147.1388,
+              11.5815
+            ],
+            [
+              146.4239,
+              10.7487
+            ],
+            [
+              145.778,
+              9.4202
+            ]
+          ],
+          "start_us": 10442449299,
+          "end_us": 10462349219,
+          "elevation_m": -0.9029,
+          "source": "Across the intersection, a cone taper fronts a parked mixer and maintenance truck. The road-facing barrier line continues into the right lane on the far side. The final vertex is inset from the measured barrier contact to allow for depth uncertainty."
+        },
+        {
+          "id": "00eb506e-near-corner-work-area",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              24.0254,
+              -3.4063
+            ],
+            [
+              31.1036,
+              -2.8285
+            ],
+            [
+              40.0771,
+              -2.3908
+            ],
+            [
+              48.4817,
+              -1.901
+            ],
+            [
+              65.8639,
+              0.417
+            ],
+            [
+              73.0075,
+              0.9917
+            ],
+            [
+              82.042,
+              1.9655
+            ],
+            [
+              105.8019,
+              5.5699
+            ],
+            [
+              117.1851,
+              7.3727
+            ],
+            [
+              119.1136,
+              7.4457
+            ],
+            [
+              123.1319,
+              5.3648
+            ],
+            [
+              122.6723,
+              4.4766
+            ],
+            [
+              118.7952,
+              6.4977
+            ],
+            [
+              117.3253,
+              6.3826
+            ],
+            [
+              106.0355,
+              4.1693
+            ],
+            [
+              82.2267,
+              0.5577
+            ],
+            [
+              73.1813,
+              -0.4173
+            ],
+            [
+              66.0287,
+              -0.9932
+            ],
+            [
+              48.6082,
+              -3.3153
+            ],
+            [
+              40.1714,
+              -3.8077
+            ],
+            [
+              31.1411,
+              -4.248
+            ],
+            [
+              24.0416,
+              -4.8262
+            ],
+            [
+              17.6839,
+              -5.3915
+            ],
+            [
+              17.6809,
+              -3.9715
+            ]
+          ],
+          "start_us": 10442449299,
+          "end_us": 10462349219,
+          "elevation_m": -0.43055,
+          "source": "The approach cones and near-corner taper share a surveyed end cap and now form one continuous closure. The mixer and barriers on the far side remain a separate region across the open intersection."
+        }
+      ]
+    }
+  }
+}

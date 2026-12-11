@@ -10,7 +10,7 @@ from omegaconf import MISSING
 
 @dataclass
 class TrajectorySelectionConfig:
-    """Selection between sampled trajectory candidates (Alpamayo models only).
+    """Selection between sampled plans (Alpamayo models only).
 
     Only takes effect with ``ModelConfig.num_trajectory_samples > 1``.
     """
@@ -57,9 +57,9 @@ class ModelConfig:
     # device, so the model's preprocessing resizes there too (Alpamayo models
     # only; the others reach for numpy and will refuse a device frame).
     image_decode_device: str = "cpu"  # cpu | cuda
-    # Alpamayo 2 only. Splits candidate sampling into sequential calls to cap
-    # peak GPU memory; unset samples all candidates in one call.
-    trajectory_candidate_microbatch_size: int | None = None
+    # Alpamayo 2 only. Splits plan sampling into sequential calls to cap
+    # peak GPU memory; unset samples all plans in one call.
+    plan_microbatch_size: int | None = None
     trajectory_selection: TrajectorySelectionConfig = field(
         default_factory=TrajectorySelectionConfig
     )

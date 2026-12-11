@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-9d45080a-b929-4d2a-92ab-75069958233d@t0=AUTO": {
+      "artifact_id": "887280c1-1592-4165-a792-95eb58d2d822",
+      "controls": [
+        {
+          "id": "41967012-70725596",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              86.67798614501953,
+              15.845331192016602
+            ],
+            [
+              86.4124526977539,
+              12.467733383178711
+            ]
+          ],
+          "elevation_m": 1.2735568284988403,
+          "approach_heading_rad": -0.07845470066561455,
+          "source": "The overhead and roadside heads facing this wet through lane stay green. The neighboring red indication governs a separate movement.",
+          "signals": [
+            {
+              "start_us": 750767104000,
+              "end_us": 750775593032,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

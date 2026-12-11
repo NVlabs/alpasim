@@ -47,28 +47,6 @@ class RolloutTiming:
     first_camera_frame_ranges_us: dict[str, range]
 
 
-def get_ds_rig_to_aabb_center_transform(vehicle_config: VehicleConfig) -> Pose:
-    """Transforms the ego pose from the DS rig to the center of the AABB.
-
-    The center of the DS rig is the mid bottom rear bbox edge.
-    The center of the AABB is the center of the AABB.
-    """
-    # apply offsets to get to mid bottom rear bbox edge + mid bottom rear bbox edge to bbox center
-    ds_rig_to_aabb_center = np.array(
-        [
-            vehicle_config.aabb_x_offset_m + vehicle_config.aabb_x_m / 2,
-            vehicle_config.aabb_y_offset_m,
-            vehicle_config.aabb_z_offset_m + vehicle_config.aabb_z_m / 2,
-        ],
-        dtype=np.float32,
-    )
-
-    return Pose(
-        ds_rig_to_aabb_center,
-        np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32),
-    )
-
-
 def _synchronized_first_camera_frame_ranges(
     camera_configs: list[RuntimeCameraConfig],
     recorded_ranges: dict[str, range],
@@ -545,7 +523,11 @@ class UnboundRollout:
         )
 
         if simulation_config.vehicle is not None:
-            vehicle = simulation_config.vehicle
+            vehicle = (
+                simulation_config.vehicle
+                if isinstance(simulation_config.vehicle, VehicleConfig)
+                else VehicleConfig(**simulation_config.vehicle)
+            )
         elif rig.vehicle_config is not None:
             vehicle = rig.vehicle_config
         else:
@@ -618,9 +600,7 @@ class UnboundRollout:
             ego_mask_rig_config_id=ego_mask_rig_config_id,
             ego_mask_camera_logical_ids=ego_mask_camera_logical_ids,
             assert_zero_decision_delay=simulation_config.assert_zero_decision_delay,
-            transform_ego_coords_ds_to_aabb=get_ds_rig_to_aabb_center_transform(
-                vehicle
-            ),
+            transform_ego_coords_ds_to_aabb=vehicle.rig_to_aabb_center(),
             ego_aabb=ego_aabb,
             nre_runid=str(data_source.metadata.logger.run_id),
             nre_version=data_source.metadata.version_string,

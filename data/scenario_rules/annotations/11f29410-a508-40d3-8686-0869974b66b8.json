@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-44c3b4d5-de26-4ba6-b748-c3a22730a717@t0=AUTO": {
+      "artifact_id": "11f29410-a508-40d3-8686-0869974b66b8",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-44c3b4d5",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              17.6197,
+              6.8708
+            ],
+            [
+              23.2259,
+              7.4239
+            ],
+            [
+              23.0614,
+              8.227
+            ],
+            [
+              17.5063,
+              7.6829
+            ]
+          ],
+          "start_us": 6314215562,
+          "end_us": 6334128608,
+          "elevation_m": -0.030946174675598744,
+          "source": "Fence and raised yellow footing delimit the left-hand intersection worksite. Covers the measured approach section."
+        }
+      ]
+    }
+  }
+}

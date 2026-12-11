@@ -3,10 +3,12 @@
 
 """Tests for the ScenarioEvaluator class."""
 
+import json
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+import polars as pl
 import pytest
 import pytest_asyncio
 from alpasim_grpc.v0.logging_pb2 import ActorPoses, LogEntry, RolloutMetadata
@@ -16,6 +18,10 @@ from alpasim_utils.scenario import AABB
 from conftest import SimpleScenarioEvaluator, create_test_eval_config
 
 from eval.accumulator import EvalDataAccumulator
+from eval.aggregation.processing import (
+    aggregate_and_write_metrics_results_txt,
+    gt_corridor_modifiers,
+)
 from eval.asl_loader import load_scenario_eval_input_from_asl
 from eval.data import AggregationType, MetricReturn, ScenarioEvalInput, SimulationResult
 from eval.scenario_evaluator import ScenarioEvalResult
@@ -80,6 +86,152 @@ def minimal_eval_input(
     )
 
 
+def test_rule_reports_survive_run_aggregation(
+    tmp_path, minimal_eval_input, default_eval_config
+):
+    from eval.aggregation.main import _run_aggregation_core
+
+    scene = "test-scene@t0=AUTO"
+    annotations = tmp_path / "labels"
+    annotations.mkdir()
+    (annotations / "test-artifact.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "scenes": {
+                    scene: {
+                        "artifact_id": "test-artifact",
+                        "controls": [
+                            dict(
+                                id="stop",
+                                kind="stop_sign",
+                                elevation_m=0,
+                                source="test",
+                                line_xy=[[5, -2], [5, 2]],
+                                approach_heading_rad=0,
+                            ),
+                            dict(
+                                id="light",
+                                kind="traffic_light",
+                                elevation_m=0,
+                                source="test",
+                                line_xy=[[20, -2], [20, 2]],
+                                approach_heading_rad=0,
+                            ),
+                            dict(
+                                id="gate",
+                                kind="entry_prohibition",
+                                elevation_m=0,
+                                source="test",
+                                line_xy=[[22, -2], [22, 2]],
+                                approach_heading_rad=0,
+                                shared_clock_evidence="test clock",
+                                hold_intervals=[dict(start_us=0, end_us=900000)],
+                            ),
+                        ],
+                        "regions": [
+                            dict(
+                                id="cones",
+                                kind="keep_out",
+                                elevation_m=0,
+                                source="test",
+                                polygon_xy=[[0, -3], [8, -3], [8, 3], [0, 3]],
+                            )
+                        ],
+                    }
+                },
+            }
+        )
+    )
+    default_eval_config.scorers.scenario_rules.annotations_path = str(annotations)
+    default_eval_config.video.render_video = False
+    default_eval_config.scene_score.enabled = True
+    # The test scorer group has no map scorer. Supply its required offroad series.
+    timestamps = (
+        minimal_eval_input.ego_recorded_ground_truth_trajectory.timestamps_us.tolist()
+    )
+    minimal_eval_input.recorded_metrics.append(
+        MetricReturn(
+            name="offroad",
+            timestamps_us=timestamps,
+            values=[False] * len(timestamps),
+            valid=[True] * len(timestamps),
+            time_aggregation=AggregationType.MAX,
+        )
+    )
+    evaluator = SimpleScenarioEvaluator(default_eval_config)
+    jobs = []
+    reports = []
+    for rollout, handover in [("first", 0), ("second", 600_000)]:
+        minimal_eval_input.force_gt_duration_us = handover
+        job = tmp_path / rollout
+        jobs.append(job)
+        minimal_eval_input.session_metadata.session_uuid = rollout
+        result = evaluator.evaluate(minimal_eval_input)
+        directory = job / "rollouts" / scene / rollout
+        directory.mkdir(parents=True)
+        metrics = directory / "metrics.parquet"
+        result.write_metrics(str(metrics))
+        assert pl.read_parquet(metrics).equals(result.metrics_df)
+        assert not any(
+            key.startswith("alpasim.metric_info.")
+            for key in pl.read_parquet_metadata(metrics)
+        )
+        assert all(
+            m.info is None
+            for m in result.timestep_metrics
+            if m.name.startswith("scenario_rules_")
+        )
+        report = json.loads((directory / "scenario_rule_report.json").read_text())
+        assert (report["run_uuid"], report["scene_key"], report["rollout_id"]) == (
+            "test-run-uuid",
+            scene,
+            rollout,
+        )
+        assert report["keep_out_overlaps"][0]["keep_out_overlap_m2"]["cones"] > 0
+        reports.append(report)
+
+    (event,) = reports[0]["events"]
+    assert event["control_id"] == "stop"
+    assert event["reason"]
+    assert reports[1]["events"] == []
+
+    aggregate = tmp_path / "aggregate"
+    _run_aggregation_core(jobs, aggregate, default_eval_config)
+    summary = json.loads((aggregate / "results-summary.json").read_text())
+    assert summary["scenario_rules"]["enabled"]
+    assert len(summary["scenario_rules"]["snapshot_sha256"]) == 64
+    assert summary["scenario_rules"]["matched_scenes"] == 1
+    assert summary["scenario_rules"]["matched_rollouts"] == 2
+    for row in summary["rollouts"]:
+        assert row["score"] == 0
+        assert row["failure_reason"] == "keep_out"
+        assert row["score_metrics"]["scenario_rules_keep_out_overlap_m2"] > 0
+        for key in (
+            "scenario_rules_stop_sign_penalty",
+            "scenario_rules_traffic_light_penalty",
+            "scenario_rules_entry_prohibition_violation",
+            "scenario_rules_keep_out_overlap_m2",
+        ):
+            assert row["score_metrics"][key] == row["metrics"][key]
+    combined = aggregate / "scenario_rule_reports.jsonl"
+    assert [json.loads(line) for line in combined.read_text().splitlines()] == reports
+
+    default_eval_config.scorers.scenario_rules.annotations_path = None
+    evaluator = SimpleScenarioEvaluator(default_eval_config)
+    for job in jobs:
+        (path,) = job.glob("rollouts/*/*/metrics.parquet")
+        minimal_eval_input.session_metadata.session_uuid = path.parent.name
+        evaluator.evaluate(minimal_eval_input).write_metrics(str(path))
+        assert not (path.parent / "scenario_rule_report.json").exists()
+    _run_aggregation_core(jobs, aggregate, default_eval_config)
+    assert not combined.exists()
+    disabled = json.loads((aggregate / "results-summary.json").read_text())
+    assert not disabled["scenario_rules"]["enabled"]
+    assert disabled["scenario_rules"]["snapshot_sha256"] is None
+    assert "scenario_rules_keep_out_overlap_m2" not in disabled["score_criteria"]
+
+
 def test_gt_dist_traveled_is_full_recording_distance(
     minimal_eval_input: ScenarioEvalInput,
     default_eval_config: EvalConfig,
@@ -101,6 +253,7 @@ def test_gt_dist_traveled_is_full_recording_distance(
 
 
 def test_evaluate_includes_recorded_metric(
+    tmp_path,
     minimal_eval_input: ScenarioEvalInput,
     default_eval_config: EvalConfig,
 ) -> None:
@@ -131,53 +284,200 @@ def test_evaluate_includes_recorded_metric(
         ).height
         == 2
     )
+    path = tmp_path / "metrics.parquet"
+    result.write_metrics(str(path))
+    assert f"alpasim.metric_info.{metric.name}" not in pl.read_parquet_metadata(path)
 
 
-def test_candidate_series_reach_only_the_rollout_return(
+def test_plan_series_reach_only_the_rollout_return(
     minimal_eval_input: ScenarioEvalInput,
     default_eval_config: EvalConfig,
 ) -> None:
-    """The candidate scorer's series go to ``candidate_metrics`` only: they stay out of the
+    """The plan scorer's series go to ``plan_metrics`` only: they stay out of the
     aggregated metrics and ``metrics.parquet``."""
-    candidate = MetricReturn(
-        name="candidate/collision/k=0/h=0",
+    plan = MetricReturn(
+        name="plan/collision/k=0/h=0",
         timestamps_us=[100_000],
         values=[1.0],
         valid=[True],
         time_aggregation=AggregationType.MEAN,
     )
     evaluator = SimpleScenarioEvaluator(default_eval_config)
-    evaluator._evaluator._candidate_scorer = type(
-        "_StubCandidateScorer", (), {"calculate": lambda self, _result: [candidate]}
+    evaluator._evaluator._plan_scorer = type(
+        "_StubPlanScorer", (), {"calculate": lambda self, _result: [plan]}
     )()
 
-    result = evaluator.evaluate(minimal_eval_input, score_candidates=True)
+    result = evaluator.evaluate(minimal_eval_input, score_plans=True)
 
-    assert result.candidate_metrics == [candidate]
-    assert all(not name.startswith("candidate/") for name in result.aggregated_metrics)
-    assert all(m.name != candidate.name for m in result.timestep_metrics)
+    assert result.plan_metrics == [plan]
+    assert all(not name.startswith("plan/") for name in result.aggregated_metrics)
+    assert all(m.name != plan.name for m in result.timestep_metrics)
     assert result.metrics_df is not None
-    assert (
-        result.metrics_df.filter(result.metrics_df["name"] == candidate.name).height
-        == 0
-    )
+    assert result.metrics_df.filter(result.metrics_df["name"] == plan.name).height == 0
 
 
-def test_offline_evaluation_skips_candidate_scoring(
+def test_offline_evaluation_skips_plan_scoring(
     minimal_eval_input: ScenarioEvalInput,
     default_eval_config: EvalConfig,
 ) -> None:
-    """Without ``score_candidates`` (offline ASL eval), the candidate scorer never runs."""
+    """Without ``score_plans`` (offline ASL eval), the plan scorer never runs."""
 
     def fail(_self, _result):  # noqa: ANN001, ANN202
-        raise AssertionError("candidate scorer ran")
+        raise AssertionError("plan scorer ran")
 
     evaluator = SimpleScenarioEvaluator(default_eval_config)
-    evaluator._evaluator._candidate_scorer = type(
-        "_FailingCandidateScorer", (), {"calculate": fail}
+    evaluator._evaluator._plan_scorer = type(
+        "_FailingPlanScorer", (), {"calculate": fail}
     )()
 
-    assert evaluator.evaluate(minimal_eval_input).candidate_metrics == []
+    assert evaluator.evaluate(minimal_eval_input).plan_metrics == []
+
+
+def _offroad(values: list[float], valid: list[bool]) -> MetricReturn:
+    return MetricReturn(
+        name="offroad",
+        timestamps_us=[i * 100_000 for i in range(len(values))],
+        values=values,
+        valid=valid,
+        time_aggregation=AggregationType.MAX,
+        invalid_is_unknown=True,
+    )
+
+
+def _scoring_window_us(result: ScenarioEvalResult) -> list[int]:
+    """Timesteps that the rollout return marks as inside the scoring window."""
+    (series,) = [m for m in result.timestep_metrics if m.name == "in_scoring_window"]
+    assert all(series.valid)
+    return [ts for ts, value in zip(series.timestamps_us, series.values) if value]
+
+
+@pytest.mark.parametrize(
+    ("offroad", "expected_score", "expected_window_us"),
+    [
+        ([0.0] * 10, 1.0, [i * 100_000 for i in range(2, 10)]),
+        # The window keeps the timestep of the first event.
+        ([0.0] * 5 + [1.0] * 5, 0.0, [i * 100_000 for i in range(2, 6)]),
+    ],
+)
+def test_runtime_scoring_matches_results_summary(
+    minimal_eval_input: ScenarioEvalInput,
+    tmp_path: Path,
+    offroad: list[float],
+    expected_score: float,
+    expected_window_us: list[int],
+) -> None:
+    """The runtime's rollout score and scoring window equal the run aggregation's:
+    the results-summary.json score, and the timesteps it aggregates over."""
+    cfg = create_test_eval_config()
+    minimal_eval_input.force_gt_duration_us = 200_000
+    minimal_eval_input.recorded_metrics.append(_offroad(offroad, [True] * 10))
+
+    result = SimpleScenarioEvaluator(cfg).evaluate(minimal_eval_input, score_scene=True)
+
+    assert result.metrics_df is not None
+    processed = aggregate_and_write_metrics_results_txt(
+        result.metrics_df,
+        output_path=str(tmp_path),
+        additional_modifiers=gt_corridor_modifiers(
+            cfg.aggregation_modifiers.max_dist_to_gt_trajectory
+        ),
+        scene_score_config=cfg.scene_score,
+    )
+    (summary,) = json.loads((tmp_path / "results-summary.json").read_text())["rollouts"]
+    assert (
+        result.aggregated_metrics["scene_score"] == summary["score"] == expected_score
+    )
+    assert (
+        result.aggregated_metrics["scene_score_progress"]
+        == summary["score_metrics"]["progress_score"]
+    )
+    assert result.aggregated_metrics["scene_score_passed"] == float(summary["passed"])
+    assert (
+        _scoring_window_us(result)
+        == processed.df_wide_modified["timestamps_us"].to_list()
+        == expected_window_us
+    )
+    # Only the rollout return carries the window series.
+    assert "in_scoring_window" not in result.aggregated_metrics
+    assert "in_scoring_window" not in result.metrics_df["name"]
+
+
+def test_scoring_window_ends_at_the_gt_corridor(
+    minimal_eval_input: ScenarioEvalInput,
+) -> None:
+    """The window ends once the ego is ``max_dist_to_gt_trajectory`` from the recording."""
+    cfg = create_test_eval_config()
+    cfg.aggregation_modifiers.max_dist_to_gt_trajectory = 3.0
+    minimal_eval_input.recorded_metrics.append(_offroad([0.0] * 10, [True] * 10))
+    # The ego leaves the straight recording sideways by 1 m per timestep.
+    drifting = Trajectory.from_poses(
+        timestamps=np.arange(0, 1_000_000, 100_000, dtype=np.uint64),
+        poses=[
+            Pose(
+                position=np.array([i, i, 0.0], dtype=np.float32),
+                quaternion=np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32),
+            )
+            for i in range(10)
+        ],
+    )
+    minimal_eval_input.actor_trajectories["EGO"] = (drifting, (4.5, 2.0, 1.5))
+
+    result = SimpleScenarioEvaluator(cfg).evaluate(minimal_eval_input, score_scene=True)
+
+    assert _scoring_window_us(result) == [0, 100_000, 200_000, 300_000]
+
+
+def test_runtime_leaves_an_unknown_outcome_unscored(
+    minimal_eval_input: ScenarioEvalInput,
+) -> None:
+    """An unobserved off-road step leaves the rollout unscored, as the run aggregation does."""
+    cfg = create_test_eval_config()
+    minimal_eval_input.recorded_metrics.append(
+        _offroad([0.0] * 10, [True] * 5 + [False] * 5)
+    )
+
+    result = SimpleScenarioEvaluator(cfg).evaluate(minimal_eval_input, score_scene=True)
+
+    assert "scene_score" not in result.aggregated_metrics
+    assert _scoring_window_us(result) == []
+
+
+def test_runtime_scene_score_omitted_when_disabled(
+    minimal_eval_input: ScenarioEvalInput,
+) -> None:
+    cfg = create_test_eval_config()
+    cfg.scene_score.enabled = False
+
+    result = SimpleScenarioEvaluator(cfg).evaluate(minimal_eval_input, score_scene=True)
+
+    assert "scene_score" not in result.aggregated_metrics
+    assert len(_scoring_window_us(result)) == 10
+
+
+def test_offline_evaluation_skips_scene_scoring(
+    minimal_eval_input: ScenarioEvalInput,
+) -> None:
+    """Without ``score_scene`` (offline ASL eval), missing scene-score inputs do not fail."""
+    cfg = create_test_eval_config()
+
+    result = SimpleScenarioEvaluator(cfg).evaluate(minimal_eval_input)
+
+    assert "scene_score" not in result.aggregated_metrics
+    assert all(m.name != "in_scoring_window" for m in result.timestep_metrics)
+
+
+@pytest.mark.parametrize("threshold", [0.0, -0.5])
+def test_runtime_scene_score_rejects_non_positive_threshold(
+    minimal_eval_input: ScenarioEvalInput,
+    threshold: float,
+) -> None:
+    cfg = create_test_eval_config()
+    cfg.scene_score.progress_saturation_threshold = threshold
+
+    with pytest.raises(
+        ValueError, match="progress_saturation_threshold must be positive"
+    ):
+        SimpleScenarioEvaluator(cfg).evaluate(minimal_eval_input, score_scene=True)
 
 
 def test_evaluate_rejects_recorded_metric_name_collision(

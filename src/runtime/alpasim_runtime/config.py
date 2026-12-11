@@ -455,6 +455,10 @@ class UserSimulatorConfig:
     scenes: list[SceneConfig] = MISSING
     enable_autoresume: bool = False
     endpoints: UserEndpointConfig = MISSING
+    # Configured driver pool only. Per-request drivers declare their own profile.
+    driver_image_transport_profile: str = ""
+    # Exact network endpoint addresses for configured RAW driver/renderer pairs.
+    raw_renderer_by_driver: dict[str, str] = field(default_factory=dict)
 
     smooth_trajectories: bool = True  # whether to smooth trajectories with cubic spline
     extra_cameras: list[CameraDefinitionConfig] = field(default_factory=list)

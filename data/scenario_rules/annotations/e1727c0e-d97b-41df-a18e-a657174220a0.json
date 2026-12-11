@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-adb72a39-1e21-46ef-80f2-9c86a8e9504a@t0=AUTO": {
+      "artifact_id": "e1727c0e-d97b-41df-a18e-a657174220a0",
+      "controls": [
+        {
+          "id": "62543544-62652525",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              14.424100875854492,
+              -32.489871978759766
+            ],
+            [
+              11.961359977722168,
+              -32.4830322265625
+            ]
+          ],
+          "approach_heading_rad": -1.5735736123050057,
+          "elevation_m": 0.6825659275054932,
+          "source": "The original front-wide recording shows a STOP sign facing the incoming lane. The sign and directed entry line share the recorded approach lane in the pinned map."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

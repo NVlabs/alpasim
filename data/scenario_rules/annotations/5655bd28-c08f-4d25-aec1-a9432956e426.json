@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-37d17fd8-9aad-4b36-ba95-17da899d9f33@t0=AUTO": {
+      "artifact_id": "5655bd28-c08f-4d25-aec1-a9432956e426",
+      "controls": [
+        {
+          "id": "73061578-73491951",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              66.65850830078125,
+              -5.431601524353027
+            ],
+            [
+              65.60296630859375,
+              -8.946676254272461
+            ]
+          ],
+          "elevation_m": -0.6094577312469482,
+          "approach_heading_rad": -0.291722880876919,
+          "source": "Both through heads remain green through the approach to the broad pedestrian crossing.",
+          "signals": [
+            {
+              "start_us": 25615353073,
+              "end_us": 25625919725,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}
