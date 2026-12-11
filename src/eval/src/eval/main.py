@@ -75,9 +75,7 @@ def process_asl_file(
     # This creates a unified metrics path structure (rollouts/**/metrics.parquet)
     rollout_dir = os.path.dirname(asl_file_path)
     metrics_path = os.path.join(rollout_dir, "metrics.parquet")
-    if result.metrics_df is not None and len(result.metrics_df) > 0:
-        result.metrics_df.write_parquet(metrics_path)
-        logger.debug("Wrote per-rollout metrics to %s", metrics_path)
+    result.write_metrics(metrics_path)
 
     # Video rendering (if enabled) - save next to ASL file (unified path structure)
     if cfg.video.render_video:

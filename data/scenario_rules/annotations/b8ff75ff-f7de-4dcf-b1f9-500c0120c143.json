@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-fb6d1a18-16cd-45f2-b80d-fa963ff59de3@t0=AUTO": {
+      "artifact_id": "b8ff75ff-f7de-4dcf-b1f9-500c0120c143",
+      "controls": [
+        {
+          "id": "33502901-65555601",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              71.50164031982422,
+              78.41703033447266
+            ],
+            [
+              74.91133880615234,
+              78.5598373413086
+            ]
+          ],
+          "elevation_m": 1.7003515362739563,
+          "approach_heading_rad": 1.6126544539807315,
+          "source": "The through heads at the striped crossing are green as the intersection comes into view and remain green through the final exposure. Review carries the same phase through the early approach where traffic partly obscures the distant heads.",
+          "signals": [
+            {
+              "start_us": 1690089031000,
+              "end_us": 1690109031001,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

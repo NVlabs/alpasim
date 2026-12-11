@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-07981e6a-22dd-4796-ad2f-1252037ecd28@t0=AUTO": {
+      "artifact_id": "26614f1e-0e4a-4295-9112-57b7944279c7",
+      "controls": [
+        {
+          "id": "77036347-77169666",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              89.63008896278357,
+              -0.7884868132458579
+            ],
+            [
+              88.83068088937257,
+              -3.7543957254982967
+            ]
+          ],
+          "approach_heading_rad": -0.2632758061114785,
+          "elevation_m": 0.983347334301516,
+          "source": "The target-pin projections place the governing STOP and the surveyed transverse boundary on the same original-camera exposures used for the source survey."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

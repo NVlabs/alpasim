@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-0d76134f-350d-44b5-a694-208e9dab9600@t0=AUTO": {
+      "artifact_id": "4bffde5f-0e7d-4c9e-9d39-f4205361c854",
+      "controls": [
+        {
+          "id": "63081063-63268929-62995195",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              11.6699857711792,
+              2.2112364768981934
+            ],
+            [
+              11.94666576385498,
+              -3.9347829818725586
+            ]
+          ],
+          "approach_heading_rad": 0.04498738005669499,
+          "elevation_m": -0.009296666830778122,
+          "source": "original camera review: The right-hand all-way STOP sign faces the approach. The selected marked crosswalk entry is beside the sign; the source wide view shows the pavement marking and crosswalk."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

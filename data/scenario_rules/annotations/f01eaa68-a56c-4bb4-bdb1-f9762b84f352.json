@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-ec32b747-5108-40a6-a214-4d8510f843bc@t0=AUTO": {
+      "artifact_id": "f01eaa68-a56c-4bb4-bdb1-f9762b84f352",
+      "controls": [
+        {
+          "id": "55268260-55210642",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              75.1461410522461,
+              1.1300208568572998
+            ],
+            [
+              75.09435272216797,
+              -2.1691153049468994
+            ]
+          ],
+          "elevation_m": -0.2378782480955124,
+          "approach_heading_rad": -0.01569625332128474,
+          "source": "The telephoto view resolves green around a brief opening obstruction. Both heads turn amber near the end of the wet approach.",
+          "signals": [
+            {
+              "start_us": 4119307491000,
+              "end_us": 4119308168726,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 4119309302064,
+              "end_us": 4119325135387,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 4119325135387,
+              "end_us": 4119327435354,
+              "state": "yellow",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

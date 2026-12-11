@@ -64,6 +64,7 @@ def _make_config() -> SimpleNamespace:
             nr_workers=1,
             eval_processes=1,
             renderer=RendererConfig(kind=RendererKind.sensorsim),
+            driver_image_transport_profile="",
             smooth_trajectories=True,
             scenes=[
                 SimpleNamespace(
@@ -1108,8 +1109,8 @@ def test_build_simulation_return_supports_p90_metrics() -> None:
     )
 
 
-def test_build_simulation_return_appends_candidate_series() -> None:
-    """The candidate scorer's series ride in the rollout return after the timestep metrics;
+def test_build_simulation_return_appends_plan_series() -> None:
+    """The plan scorer's series ride in the rollout return after the timestep metrics;
     the aggregated metrics stay as the evaluator computed them."""
     request = runtime_pb2.SimulationRequest(
         rollout_specs=[
@@ -1117,9 +1118,9 @@ def test_build_simulation_return_appends_candidate_series() -> None:
         ]
     )
     eval_result = _make_eval_result()
-    eval_result.candidate_metrics = [
+    eval_result.plan_metrics = [
         MetricReturn(
-            name="candidate/collision/k=0/h=0",
+            name="plan/collision/k=0/h=0",
             timestamps_us=[1000],
             values=[True],
             valid=[True],
@@ -1143,9 +1144,9 @@ def test_build_simulation_return_appends_candidate_series() -> None:
 
     rollout_return = ret.rollout_returns[0]
     names = [metric.name for metric in rollout_return.timestep_metrics]
-    assert names[-1] == "candidate/collision/k=0/h=0"
+    assert names[-1] == "plan/collision/k=0/h=0"
     assert list(rollout_return.timestep_metrics[-1].values) == [1.0]
-    assert "candidate/collision/k=0/h=0" not in rollout_return.aggregated_metrics
+    assert "plan/collision/k=0/h=0" not in rollout_return.aggregated_metrics
 
 
 def test_build_simulation_return_mixed_results_with_and_without_eval() -> None:

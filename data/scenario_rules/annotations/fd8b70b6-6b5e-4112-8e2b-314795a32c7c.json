@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-6eaeeb45-84cc-462d-90eb-901fb69f368a@t0=AUTO": {
+      "artifact_id": "fd8b70b6-6b5e-4112-8e2b-314795a32c7c",
+      "controls": [
+        {
+          "id": "14090449-90229158",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              98.53499603271484,
+              -141.84817504882812
+            ],
+            [
+              95.75748443603516,
+              -143.50608825683594
+            ]
+          ],
+          "elevation_m": -1.973983645439148,
+          "approach_heading_rad": -1.032654966478387,
+          "source": "The governing heads are green along the palm-lined through approach. The pickup clears the line as ego advances.",
+          "signals": [
+            {
+              "start_us": 3024867000,
+              "end_us": 3042801436,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

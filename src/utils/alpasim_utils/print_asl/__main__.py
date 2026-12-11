@@ -44,9 +44,9 @@ async def print_asl(
                 print(log_entry.WhichOneof("log_entry"))
             else:
                 if log_entry.WhichOneof("log_entry") == "driver_camera_image":
-                    log_entry.driver_camera_image.camera_image.image_bytes = (
-                        b"<image data redacted>"
-                    )
+                    image = log_entry.driver_camera_image.camera_image
+                    if image.image_bytes:
+                        image.image_bytes = b"<image data redacted>"
                 _redact_video_model_payloads(log_entry)
                 print(log_entry)
 

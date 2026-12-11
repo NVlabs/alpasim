@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-6532f25e-2e8e-47ca-b627-631bb466847e@t0=AUTO": {
+      "artifact_id": "10176db4-541c-4dc4-bdbe-feac8e8abc75",
+      "controls": [
+        {
+          "id": "58139032-39249466",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              54.40821075439453,
+              1.7063422203063965
+            ],
+            [
+              54.4048957824707,
+              -1.7660388946533203
+            ]
+          ],
+          "elevation_m": -0.44239354133605957,
+          "approach_heading_rad": -0.0009546679373609421,
+          "source": "The three through-signal heads are green throughout the visible approach and crossing at the painted boundary alongside the median. After the vehicle passes the signal, the full-clip green phase follows the reviewer’s scenario annotation.",
+          "signals": [
+            {
+              "start_us": 15077425000,
+              "end_us": 15097425001,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "The interval spans the recorded rig poses and front-wide exposures on the original ClipGT clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

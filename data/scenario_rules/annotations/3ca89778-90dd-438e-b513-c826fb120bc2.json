@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3063e706-131a-476a-bc02-6b646896c6a7@t0=AUTO": {
+      "artifact_id": "3ca89778-90dd-438e-b513-c826fb120bc2",
+      "controls": [
+        {
+          "id": "54974992-39933511",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              65.51498413085938,
+              64.91539764404297
+            ],
+            [
+              67.61615753173828,
+              62.77756118774414
+            ]
+          ],
+          "elevation_m": -1.4541130661964417,
+          "approach_heading_rad": 0.7767494122721937,
+          "source": "The overhead and roadside heads show green for the wet through approach at the rail crossing.",
+          "signals": [
+            {
+              "start_us": 24875566000,
+              "end_us": 24886662215,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

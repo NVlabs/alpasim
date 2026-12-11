@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-e36cf4c2-03a0-4af2-9146-48a5372efb3d@t0=AUTO": {
+      "artifact_id": "b8050b54-f3d5-4720-a2c4-734709bfb5d6",
+      "controls": [
+        {
+          "id": "xodr-stopline-894-lane--3",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              232.82714028625588,
+              -1.9933810190303574
+            ],
+            [
+              232.88006267593065,
+              1.7795153895215547
+            ]
+          ],
+          "elevation_m": -0.4052349096017892,
+          "approach_heading_rad": -0.014026072654099211,
+          "source": "Original front-wide and telephoto source review. Four target heads face the recorded lane marked with a straight arrow. The original shows green on all four and the gold boundary aligns with the transverse stripe at the intersection.",
+          "signals": [
+            {
+              "start_us": 831686494725,
+              "end_us": 831688294709,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

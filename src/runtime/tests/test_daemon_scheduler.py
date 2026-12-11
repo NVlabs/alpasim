@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -158,6 +159,40 @@ async def test_scheduler_per_request_pool_releases_correctly() -> None:
     assert runtime.submitted_job_ids == ["j1", "j2"]
 
     await scheduler.shutdown(reason="test cleanup")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("affine", [False, True])
+async def test_raw_pair_waits_for_its_driver_even_with_an_idle_renderer(affine):
+    runtime = _FakeRuntime()
+    pools = _make_pools_multi_gpu()
+    drivers = AddressPool(["driver-a:50051", "driver-b:50051"], 1, skip=False)
+    held = drivers.try_acquire_for_address("driver-b:50051")
+    assert held is not None
+    scheduler = DaemonScheduler(
+        pools=pools,
+        runtime=runtime,
+        clip_affine_dispatch=ClipAffineDispatchConfig(
+            enabled=affine, max_renderers_per_clip=1
+        ),
+    )
+    try:
+        if affine:
+            _affine_strategy(scheduler).sync_clip_cache("gpu-0:50052", ["clip-a"])
+        job = replace(
+            _pending("raw"),
+            raw_renderer_by_driver={"driver-b:50051": "gpu-1:50052"},
+        )
+        await scheduler.submit_request("req-a", [job], driver_pool=drivers)
+        assert not runtime.submitted_jobs
+        assert pools["renderer"].free_addresses() == {"gpu-0:50052", "gpu-1:50052"}
+        drivers.release(held)
+        await scheduler.dispatch_once()
+        (assigned,) = runtime.submitted_jobs
+        assert assigned.endpoints.renderer.address == "gpu-1:50052"
+        assert assigned.endpoints.driver.address == "driver-b:50051"
+    finally:
+        await scheduler.shutdown(reason="test cleanup")
 
 
 @pytest.mark.asyncio

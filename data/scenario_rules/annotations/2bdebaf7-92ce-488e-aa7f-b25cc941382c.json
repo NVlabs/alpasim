@@ -1,0 +1,69 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-f9b7dcc6-8ea2-4c5b-9bf2-738f4d4230d6@t0=AUTO": {
+      "artifact_id": "2bdebaf7-92ce-488e-aa7f-b25cc941382c",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-f9b7dcc6",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              59.9631,
+              2.7808
+            ],
+            [
+              65.656,
+              3.9203
+            ],
+            [
+              69.8762,
+              4.7696
+            ],
+            [
+              73.9997,
+              5.3742
+            ],
+            [
+              76.6583,
+              5.8667
+            ],
+            [
+              80.3879,
+              6.1692
+            ],
+            [
+              80.5041,
+              5.4081
+            ],
+            [
+              76.7745,
+              5.1056
+            ],
+            [
+              74.1159,
+              4.6131
+            ],
+            [
+              69.9884,
+              4.0079
+            ],
+            [
+              65.7707,
+              3.159
+            ],
+            [
+              60.066,
+              2.0177
+            ]
+          ],
+          "start_us": 3373166504146,
+          "end_us": 3373186270798,
+          "elevation_m": -0.18178533595296203,
+          "source": "Continuous right-side post row bordering the intersection work area; ends before the traffic crossing."
+        }
+      ]
+    }
+  }
+}

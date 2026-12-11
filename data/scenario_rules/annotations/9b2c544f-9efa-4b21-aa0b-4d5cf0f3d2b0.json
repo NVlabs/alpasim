@@ -1,0 +1,101 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-0ac02819-4171-4363-9458-ad2f192884bf@t0=AUTO": {
+      "artifact_id": "9b2c544f-9efa-4b21-aa0b-4d5cf0f3d2b0",
+      "controls": [],
+      "regions": [
+        {
+          "id": "coned-off-approach",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              4.3855,
+              -3.3597
+            ],
+            [
+              7.0722,
+              -3.1911
+            ],
+            [
+              9.7427,
+              -3.1553
+            ],
+            [
+              12.4682,
+              -3.2585
+            ],
+            [
+              18.2619,
+              -3.3891
+            ],
+            [
+              20.5079,
+              -3.5425
+            ],
+            [
+              22.635,
+              -3.5076
+            ],
+            [
+              26.0584,
+              -3.6776
+            ],
+            [
+              29.1671,
+              -3.6833
+            ],
+            [
+              33.003,
+              -4.0317
+            ],
+            [
+              33.003,
+              -4.3617
+            ],
+            [
+              29.1671,
+              -4.1733
+            ],
+            [
+              26.0584,
+              -4.4976
+            ],
+            [
+              22.635,
+              -5.8076
+            ],
+            [
+              20.5079,
+              -6.7425
+            ],
+            [
+              18.2619,
+              -6.6891
+            ],
+            [
+              12.4682,
+              -5.5085
+            ],
+            [
+              9.7427,
+              -4.9553
+            ],
+            [
+              7.0722,
+              -4.4411
+            ],
+            [
+              4.3855,
+              -4.3097
+            ]
+          ],
+          "elevation_m": 0.23256632849754144,
+          "start_us": 17963408851,
+          "end_us": 17983175514,
+          "source": "Original wide and cross-right recordings. Approaching traffic stays left of the row of orange delineators. The polygon includes the cone bases, the protected pavement and the portable barricade."
+        }
+      ]
+    }
+  }
+}

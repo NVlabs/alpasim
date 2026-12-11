@@ -64,7 +64,6 @@ class ScenesConfig:
     clip_ids: list[str] | None = None
     suite_ids: list[str] | None = None
     suite_configs: list[SceneSuiteConfig] | None = None
-    suite_groups: dict[str, list[SceneSuiteConfig]] = field(default_factory=dict)
 
     # Clip IDs to remove from the selected suites or explicit clip list
     exclude_clip_ids: list[str] = field(default_factory=list)
@@ -129,6 +128,8 @@ class WizardPrometheusConfig:
 
 @dataclass
 class WizardConfig:
+    # Host annotation directories to snapshot for runtime and offline re-evaluation.
+    scenario_rule_sources: list[str] = field(default_factory=list)
     # Name of the run, used to identify the run in the databases.
     run_name: str | None = None
     run_method: RunMethod = MISSING

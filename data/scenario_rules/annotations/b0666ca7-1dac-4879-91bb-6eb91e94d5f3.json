@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-8e9691d4-0a0b-44bd-88c9-316ef126b10a@t0=AUTO": {
+      "artifact_id": "b0666ca7-1dac-4879-91bb-6eb91e94d5f3",
+      "controls": [
+        {
+          "id": "xodr-stopline-164-lane--2",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              127.7310948814283,
+              49.46992252573082
+            ],
+            [
+              125.88395188255323,
+              51.6900101727234
+            ]
+          ],
+          "elevation_m": -0.8455461120202737,
+          "approach_heading_rad": 0.693958880452125,
+          "source": "Original front-wide and telephoto source review. The native connecting road identifies an overhead and a right roadside head. Both show a clear lower green lamp through this approach alongside the median. The bar spans the right through lane beyond its painted arrow.",
+          "signals": [
+            {
+              "start_us": 9277686437,
+              "end_us": 9280986423,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

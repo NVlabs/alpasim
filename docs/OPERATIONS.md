@@ -323,7 +323,7 @@ The simulation evaluates driving quality across multiple dimensions. Results are
 - **`avg_dist_between_incidents`**: Average km traveled per incident (collision or offroad)
   - Higher is better; measures safety over distance
 - **`avg_dist_between_incidents_at_fault`**: Average km traveled per at-fault incident
-  - Higher is better; excludes rear-end collisions not caused by the driver
+  - Counts each rollout once if it has an at-fault collision, an off-road incident, or a full scenario-rule penalty (a missed stop sign, a red-light run, or entry during an annotated hold). Partial penalties affect only the scene score.
 
 #### Interpreting the Results
 

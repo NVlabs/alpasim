@@ -23,6 +23,7 @@ from alpasim_runtime.broadcaster import MessageBroadcaster, MessageHandler
 from alpasim_runtime.camera_catalog import CameraCatalog
 from alpasim_runtime.config import PhysicsUpdateMode
 from alpasim_runtime.delay_buffer import DelayBuffer
+from alpasim_runtime.errors import InvalidSceneError
 from alpasim_runtime.events.base import (
     EndSimulationException,
     EventQueue,
@@ -65,7 +66,9 @@ from alpasim_utils import geometry
 from alpasim_utils.logs import LogWriter
 from alpasim_utils.scenario import TrafficObjects
 from alpasim_utils.scene_data_source import SceneDataSource
+from alpasim_utils.types import data_source_to_proto
 
+from eval.online_map import find_online_map
 from eval.runtime_evaluator import RuntimeEvaluator
 from eval.scenario_evaluator import ScenarioEvalResult
 from eval.schema import EvalConfig
@@ -207,6 +210,23 @@ class EventBasedRollout:
             recorded_quaternions_in_local=self.unbound.gt_ego_trajectory.quaternions,
         )
 
+        # The eval service computes `offroad`, which the scene score requires, on the
+        # scene's online-map sidecar when eval.online_map.directory has one, else on
+        # its static map. Without either, fail before simulating; retries would see
+        # the same maps.
+        if (
+            self.eval_config.enabled
+            and self.eval_config.scene_score.enabled
+            and self.unbound.vector_map is None
+            and not self._has_online_map()
+        ):
+            raise InvalidSceneError(
+                self.unbound.scene.scene_key,
+                "no static map and no online-map sidecar, but eval.scene_score needs "
+                "the offroad metric; set eval.scene_score.enabled=false to run scenes "
+                "without a map",
+            )
+
         self._runtime_evaluator = RuntimeEvaluator(
             eval_config=self.eval_config,
             rollout_uuid=self.unbound.rollout_uuid,
@@ -221,6 +241,14 @@ class EventBasedRollout:
         if self.unbound.write_asl:
             handlers.insert(0, LogWriter(file_path=self._asl_log_path()))
         self.broadcaster = MessageBroadcaster(handlers=handlers)
+
+    def _has_online_map(self) -> bool:
+        """Whether the eval service finds an online-map sidecar for this scene."""
+        directory = self.eval_config.online_map.directory
+        if directory is None:
+            return False
+        clip = data_source_to_proto(self.unbound.scene.source).clip
+        return find_online_map(directory, clip.clip_id, clip.usdz_uuid) is not None
 
     def _rollout_dir(self) -> str:
         return os.path.join(self.unbound.save_path_root, self.unbound.rollout_uuid)

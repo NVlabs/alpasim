@@ -37,6 +37,16 @@ def test_all_failed_cohort_writes_summary(tmp_path, scoring, default_eval_config
     assert row["status"] == "fail"
     if scoring:
         assert row["score"] == 0.0
+        assert {
+            k: v
+            for k, v in row["score_metrics"].items()
+            if k.startswith("scenario_rules_")
+        } == {
+            "scenario_rules_entry_prohibition_violation": None,
+            "scenario_rules_keep_out_overlap_m2": None,
+            "scenario_rules_stop_sign_penalty": None,
+            "scenario_rules_traffic_light_penalty": None,
+        }
     else:
         assert "score" not in row
 

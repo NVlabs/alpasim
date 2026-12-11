@@ -1,0 +1,125 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-f9b7dcc6-8ea2-4c5b-9bf2-738f4d4230d6@t0=AUTO": {
+      "artifact_id": "e7b01420-fbb5-4e17-8d2c-93d804b8d3cd",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-f9b7dcc6",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              59.717,
+              3.017
+            ],
+            [
+              65.6048,
+              4.1955
+            ],
+            [
+              69.8302,
+              5.0457
+            ],
+            [
+              73.9557,
+              5.6507
+            ],
+            [
+              76.6215,
+              6.1443
+            ],
+            [
+              80.3478,
+              6.4463
+            ],
+            [
+              82.1799,
+              6.9294
+            ],
+            [
+              85.3122,
+              7.3258
+            ],
+            [
+              87.5014,
+              7.5622
+            ],
+            [
+              89.8475,
+              7.9213
+            ],
+            [
+              93.1158,
+              8.3194
+            ],
+            [
+              96.1536,
+              8.7919
+            ],
+            [
+              99.8854,
+              9.5665
+            ],
+            [
+              100.0987,
+              8.5384
+            ],
+            [
+              96.3431,
+              7.7592
+            ],
+            [
+              93.2594,
+              7.2792
+            ],
+            [
+              89.9879,
+              6.8807
+            ],
+            [
+              87.6381,
+              6.5212
+            ],
+            [
+              85.4362,
+              6.2832
+            ],
+            [
+              82.3631,
+              5.8955
+            ],
+            [
+              80.4947,
+              5.4067
+            ],
+            [
+              76.7512,
+              5.1023
+            ],
+            [
+              74.1233,
+              4.6142
+            ],
+            [
+              70.0104,
+              4.0113
+            ],
+            [
+              65.8113,
+              3.166
+            ],
+            [
+              59.9231,
+              1.9874
+            ]
+          ],
+          "start_us": 3373166320247,
+          "end_us": 3373186320248,
+          "elevation_m": -0.0485,
+          "source": "Continuous row of thirteen orange delineators closing the curbside approach. The near boundary includes the weighted feet; the work-side boundary follows the line to the last post before the crossing. The seven intersection-side post bases were triangulated in original front-wide frames 285, 320, 350 and 395."
+        }
+      ]
+    }
+  }
+}

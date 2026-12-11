@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-ada590cf-e6eb-4d6b-bed7-ecbc1f5ad9cd@t0=AUTO": {
+      "artifact_id": "2725314f-7239-48a0-9d90-7083f4599218",
+      "controls": [
+        {
+          "id": "76931448-77078551",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              87.88811492919922,
+              1.6553704738616943
+            ],
+            [
+              87.82643127441406,
+              -3.055985927581787
+            ]
+          ],
+          "approach_heading_rad": -0.013091798920560359,
+          "elevation_m": 0.34239158034324646,
+          "source": "The circled STOP faces the recorded approach. The directed line spans the approach at the near edge of the marked crosswalk."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-886c4d8b-d611-48d3-9b07-1afb0358ba17@t0=AUTO": {
+      "artifact_id": "0add2bd2-7d43-4818-8a59-737f12717574",
+      "controls": [
+        {
+          "id": "26111258-26240309",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              64.90286254882812,
+              1.8106904029846191
+            ],
+            [
+              64.79115295410156,
+              -1.627869963645935
+            ]
+          ],
+          "elevation_m": 0.9342716038227081,
+          "approach_heading_rad": -0.0324758931929821,
+          "source": "A vehicle masks the governing pair in the opening. The green lower lens becomes visible as the vehicle clears and stays green through the crossing.",
+          "signals": [
+            {
+              "start_us": 25791391653,
+              "end_us": 25802191416,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

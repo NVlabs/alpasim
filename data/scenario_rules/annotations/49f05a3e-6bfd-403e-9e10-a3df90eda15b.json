@@ -1,0 +1,73 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-10e91619-c0e2-4e87-abbb-40791a7ecb6b@t0=AUTO": {
+      "artifact_id": "49f05a3e-6bfd-403e-9e10-a3df90eda15b",
+      "controls": [
+        {
+          "id": "57310130-76635150",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              111.91533660888672,
+              1.1086606979370117
+            ],
+            [
+              111.80908203125,
+              -2.1995420455932617
+            ]
+          ],
+          "approach_heading_rad": -0.03210748284948046,
+          "elevation_m": 0.32415421307086945,
+          "signals": [
+            {
+              "start_us": 8083194000,
+              "end_us": 8086896090,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 8086896090,
+              "end_us": 8093029444,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          },
+          "source": "The through heads show upper red lamps before the simultaneous change to green."
+        },
+        {
+          "id": "76462837-52904756",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              279.9739074707031,
+              -1.2337201833724976
+            ],
+            [
+              279.99334716796875,
+              -4.587714672088623
+            ]
+          ],
+          "approach_heading_rad": 0.0057959187629551285,
+          "elevation_m": 1.847300112247467,
+          "signals": [
+            {
+              "start_us": 8083194000,
+              "end_us": 8103162766,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Intervals use shutter-end timestamps of the pinned front-wide exposures on the rig clock."
+          },
+          "source": "The four nearby forward-facing heads at the second intersection show red throughout the original front-wide recording. Simultaneous telephoto exposures confirm the red upper lamps independently of the first intersection."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

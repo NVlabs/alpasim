@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2da7fb57-852c-43dd-b3fa-f64b88d49fe4@t0=AUTO": {
+      "artifact_id": "6de8168f-9bfd-4acc-8960-7d621ecdc9ab",
+      "controls": [],
+      "regions": [
+        {
+          "id": "2da7fb57-corner-excavation",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              14.8869,
+              -3.3922
+            ],
+            [
+              22.9298,
+              -3.6783
+            ],
+            [
+              29.450647,
+              -3.679839
+            ],
+            [
+              29.8586,
+              -3.291
+            ],
+            [
+              30.0185,
+              -3.2844
+            ],
+            [
+              31.9664,
+              -3.5442
+            ],
+            [
+              34.3519,
+              -6.5847
+            ],
+            [
+              34.3615,
+              -6.7443
+            ],
+            [
+              31.0,
+              -8.0
+            ],
+            [
+              29.0,
+              -8.0
+            ],
+            [
+              28.800077,
+              -4.301431
+            ],
+            [
+              22.9508,
+              -4.3973
+            ],
+            [
+              14.9365,
+              -4.1098
+            ],
+            [
+              11.8548,
+              -4.0554
+            ],
+            [
+              11.8104,
+              -3.3373
+            ]
+          ],
+          "start_us": 3373206504132,
+          "end_us": 3373226270792,
+          "elevation_m": 0.02211325796168399,
+          "source": "The delineator row reaches the excavated corner island. The work-side fill follows the three post feet and the exposed soil. The near-side turning lane, the cross street and the far side of the slip road stay open."
+        }
+      ]
+    }
+  }
+}

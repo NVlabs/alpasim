@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-78c4ceb6-d3c3-4653-9316-55f8cf3203d5@t0=AUTO": {
+      "artifact_id": "ac7e757e-a114-45e9-83a2-169ffd642736",
+      "controls": [
+        {
+          "id": "68734421-69013127",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              15.71912956237793,
+              1.9622832536697388
+            ],
+            [
+              15.714895248413086,
+              -1.1486207246780396
+            ]
+          ],
+          "approach_heading_rad": -0.0013611192693249977,
+          "elevation_m": -0.034009259194135666,
+          "signals": [
+            {
+              "start_us": 15463964000,
+              "end_us": 15469127794,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 15469127794,
+              "end_us": 15479027791,
+              "state": "flashing_yellow",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          },
+          "source": "The selected turn head changes from a steady red indication to a flashing yellow left arrow. The recurring dark portions belong to the same flashing phase."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

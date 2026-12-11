@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-8d0bb75b-798b-4966-be9f-c1d111bc266f@t0=AUTO": {
+      "artifact_id": "21aee2e8-89e7-4f5b-9d8d-bf43601b9b9f",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-8d0bb75b",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              35.5216,
+              -153.7376
+            ],
+            [
+              35.9695,
+              -157.7913
+            ],
+            [
+              36.4736,
+              -161.9897
+            ],
+            [
+              37.388,
+              -161.8975
+            ],
+            [
+              36.8851,
+              -157.7144
+            ],
+            [
+              36.4381,
+              -153.6764
+            ]
+          ],
+          "start_us": 23650023437,
+          "end_us": 23669956775,
+          "elevation_m": 3.635925340819359,
+          "source": "Left cone row shielding utility workers and stationary cable-reel trucks."
+        }
+      ]
+    }
+  }
+}

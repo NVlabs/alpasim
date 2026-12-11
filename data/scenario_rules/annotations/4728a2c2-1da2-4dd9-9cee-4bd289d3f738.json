@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-3abb7821-04dd-48c8-bda9-4326844b611f@t0=AUTO": {
+      "artifact_id": "4728a2c2-1da2-4dd9-9cee-4bd289d3f738",
+      "controls": [
+        {
+          "id": "xodr-stopline-566-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              88.81043689400836,
+              0.30151152042669993
+            ],
+            [
+              88.96069242333984,
+              -3.3088447299872037
+            ]
+          ],
+          "elevation_m": -0.010429810808427671,
+          "approach_heading_rad": 0.041593920059688656,
+          "source": "Original front-wide and telephoto source review. The four target heads agree on green; the target bar cuts across the recorded lane alongside the median immediately before the pedestrian crossing.",
+          "signals": [
+            {
+              "start_us": 485287000499,
+              "end_us": 485288400500,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

@@ -12,8 +12,9 @@ from eval.scorers.offroad import OffRoadScorer
 from eval.scorers.open_loop_collision import OpenLoopCollisionScorer
 from eval.scorers.plan_deviation import PlanDeviationScorer
 from eval.scorers.safety import SafetyScorer
+from eval.scorers.scenario_rules import ScenarioRulesScorer
 
-SCORERS = [
+STANDARD_SCORERS = [
     CollisionScorer,
     OffRoadScorer,
     MinDistanceToObstacleScorer,
@@ -25,10 +26,12 @@ SCORERS = [
     SafetyScorer,
 ]
 
+SCORERS = [*STANDARD_SCORERS, ScenarioRulesScorer]
 
-def create_scorer_group(cfg: EvalConfig) -> ScorerGroup:
-    """Initialize all scorers."""
+
+def create_scorer_group(cfg: EvalConfig, scorer_types=SCORERS) -> ScorerGroup:
+    """Initialize the requested metric scorers."""
     scorers = []
-    for scorer in SCORERS:
+    for scorer in scorer_types:
         scorers.append(scorer(cfg))
     return ScorerGroup(scorers)

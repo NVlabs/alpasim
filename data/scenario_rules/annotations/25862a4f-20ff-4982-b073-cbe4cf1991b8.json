@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-6ceb65e2-bd2d-4294-a244-3e48fdfb05ce@t0=AUTO": {
+      "artifact_id": "25862a4f-20ff-4982-b073-cbe4cf1991b8",
+      "controls": [
+        {
+          "id": "54834997-14275319",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              51.496910095214844,
+              95.57493591308594
+            ],
+            [
+              55.30986404418945,
+              94.87289428710938
+            ]
+          ],
+          "elevation_m": -2.0529332160949707,
+          "approach_heading_rad": 1.3887154347723116,
+          "source": "The two forward heads show green together on the nighttime approach until they leave view.",
+          "signals": [
+            {
+              "start_us": 18923273000,
+              "end_us": 18937599830,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

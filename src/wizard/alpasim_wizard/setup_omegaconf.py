@@ -211,15 +211,10 @@ def update_scene_config(cfg: AlpasimConfig) -> None:
     local_directory_selected_on_cli = "scenes.local_usdz_dir" in override_keys
     suite_ids_selected_on_cli = "scenes.suite_ids" in override_keys
     suite_configs_selected_on_cli = "scenes.suite_configs" in override_keys
-    suite_groups_selected_on_cli = "scenes.suite_groups" in override_keys
 
     inherited_default_selected = tuple(scene_config.clip_ids or ()) == _DEFAULT_CLIP_IDS
     if (
-        (
-            suite_ids_selected_on_cli
-            or suite_configs_selected_on_cli
-            or suite_groups_selected_on_cli
-        )
+        (suite_ids_selected_on_cli or suite_configs_selected_on_cli)
         and not clip_ids_selected_on_cli
         and inherited_default_selected
     ):
@@ -236,26 +231,6 @@ def update_scene_config(cfg: AlpasimConfig) -> None:
     suite_ids = scene_config.suite_ids
     suite_ids_selected = suite_ids is not None
     suite_configs_selected = scene_config.suite_configs is not None
-    suite_groups = getattr(scene_config, "suite_groups", {})
-    if suite_groups_selected_on_cli and not suite_groups:
-        raise ValueError("scenes.suite_groups must not be empty.")
-    if suite_groups:
-        if any(not configs for configs in suite_groups.values()):
-            raise ValueError("Every scenes.suite_groups entry must be non-empty.")
-        if scene_config.exclude_clip_ids or scene_config.limit_to_first_n > 0:
-            raise ValueError(
-                "scenes.suite_groups cannot be combined with exclude_clip_ids or "
-                "limit_to_first_n."
-            )
-        if suite_ids_selected or suite_configs_selected:
-            raise ValueError(
-                "Set either scenes.suite_groups or a single suite selector, not both."
-            )
-        if scene_config.local_usdz_dir is not None or scene_config.clip_ids is not None:
-            raise ValueError(
-                "Set either scenes.suite_groups or another scene selector, not both."
-            )
-        return
     if suite_ids_selected and not suite_ids:
         raise ValueError("scenes.suite_ids must not be empty.")
     if suite_ids_selected and suite_configs_selected:

@@ -73,12 +73,12 @@ class ModelPrediction:
     """Unified model output.
 
     Waypoints are full 6-DoF poses in the rig frame.  Models that sample a
-    single trajectory report it as the only candidate.
+    single trajectory report it as the only plan.
     """
 
-    candidate_positions: np.ndarray  # (K, T, 3) waypoint positions, rig frame
-    candidate_rotations: np.ndarray  # (K, T, 3, 3) waypoint rotations, rig frame
-    # Index into the candidate axis of the trajectory the vehicle drives.
+    plan_positions: np.ndarray  # (K, T, 3) waypoint positions, rig frame
+    plan_rotations: np.ndarray  # (K, T, 3, 3) waypoint rotations, rig frame
+    # Index into the plan axis of the trajectory the vehicle drives.
     selected_index: int = 0
     reasoning_text: str | None = (
         None  # optional text output (e.g. chain-of-causation reasoning)
@@ -97,18 +97,18 @@ class ModelPrediction:
     @property
     def selected_positions(self) -> np.ndarray:
         """(T, 3) positions of the driven waypoints in the rig frame."""
-        return self.candidate_positions[self.selected_index]
+        return self.plan_positions[self.selected_index]
 
     @property
     def selected_rotations(self) -> np.ndarray:
         """(T, 3, 3) rotations of the driven waypoints in the rig frame."""
-        return self.candidate_rotations[self.selected_index]
+        return self.plan_rotations[self.selected_index]
 
     @classmethod
     def from_planar(
         cls, trajectory_xy: np.ndarray, headings: np.ndarray
     ) -> ModelPrediction:
-        """Build a single-candidate prediction from a ground-plane trajectory.
+        """Build a single-plan prediction from a ground-plane trajectory.
 
         Args:
             trajectory_xy: (T, 2) x,y offsets in the rig frame.
@@ -131,8 +131,8 @@ class ModelPrediction:
         rotations[:, 2, 2] = 1.0
 
         return cls(
-            candidate_positions=positions[np.newaxis],
-            candidate_rotations=rotations[np.newaxis],
+            plan_positions=positions[np.newaxis],
+            plan_rotations=rotations[np.newaxis],
         )
 
 

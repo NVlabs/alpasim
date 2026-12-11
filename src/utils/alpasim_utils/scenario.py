@@ -36,10 +36,29 @@ class VehicleConfig:
     # the _rig_ coordinate system used by drivesim places the origin "on the ground under the center of the rear axle"
     # Below is an offset to transform from DS _rig_ coordinates to DS _bbox_ coordinates which specify the center of
     # its rear bottom edge (NOT center of the bbox).
-    # To get center of bbox futher processing is necessary (see `ds_rig_to_aabb_center_transform`)
+    # To get center of bbox further processing is necessary (see `rig_to_aabb_center`)
     aabb_x_offset_m: float = -1.3  # rig origin to bounding box rear (y-z) plane
     aabb_y_offset_m: float = 0.0
     aabb_z_offset_m: float = 0.0
+
+    def rig_to_aabb_center(self) -> Pose:
+        """Return the transform from the DS rig to the centre of the AABB.
+
+        The rig origin is on the ground under the rear axle. The ``aabb_*_offset_m`` take it to
+        the middle of the box's bottom rear edge, and half the box length and height from there
+        to the box centre; there is no rotation.
+        """
+        return Pose(
+            np.array(
+                [
+                    self.aabb_x_offset_m + self.aabb_x_m / 2,
+                    self.aabb_y_offset_m,
+                    self.aabb_z_offset_m + self.aabb_z_m / 2,
+                ],
+                dtype=np.float32,
+            ),
+            np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32),
+        )
 
 
 @dataclass

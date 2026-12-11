@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-710d4717-bd08-4bb0-b6de-5d1e5d5d92aa@t0=AUTO": {
+      "artifact_id": "1f41167e-b69f-4d72-8871-c8cbfefd3e51",
+      "controls": [
+        {
+          "id": "xodr-stopline-625-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              149.78092527809653,
+              22.245923595583037
+            ],
+            [
+              150.2661499007572,
+              19.171264527023958
+            ]
+          ],
+          "elevation_m": -1.2459858965852564,
+          "approach_heading_rad": 0.1565232224794741,
+          "source": "Original front-wide and telephoto source review. Three linked green heads face the through approach past the overpass. The gold target bar spans its stopping boundary behind the crossing vehicle.",
+          "signals": [
+            {
+              "start_us": 2239853988959,
+              "end_us": 2239860688946,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

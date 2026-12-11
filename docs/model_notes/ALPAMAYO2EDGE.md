@@ -6,7 +6,7 @@ behaves in AlpaSim as integrated in this repository.
 ## Reproducing the model-card run
 
 `+exp/presets=alpamayo2_edge_public_2601` runs the model card's closed-loop protocol:
-875 `public_2601` scenes, three rollouts each, and six trajectory candidates per call.
+875 `public_2601` scenes, three rollouts each, and six sampled plans per call.
 
 Its navigation is the model card's recorded turn-by-turn text, anonymized: generic road
 types instead of street names, and no GPS. The model card's per-scene ego hood textures

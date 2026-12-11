@@ -6,7 +6,7 @@ from typing import cast
 
 from alpasim_utils.types import ClipDataSource
 
-from .scenes import USDZManager, resolve_scene_groups
+from .scenes import USDZManager, resolve_scene_selection
 from .schema import AlpasimConfig
 from .setup_omegaconf import main_wrapper, update_scene_config
 
@@ -18,7 +18,7 @@ def check_config(cfg: AlpasimConfig) -> None:
     """Sanity-check the selected clips without downloading them."""
     update_scene_config(cfg)
     manager = USDZManager.from_cfg(cfg.scenes)
-    scenes, _ = resolve_scene_groups(cfg.scenes, manager)
+    scenes = resolve_scene_selection(cfg.scenes, manager)
     print(
         f"Found {len(scenes)} scenes backed by "
         f"{len({cast(ClipDataSource, scene.source).usdz_uuid for scene in scenes})} "

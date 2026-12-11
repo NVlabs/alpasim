@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-005ea4dd-7c94-4ca4-a825-20af0db5c58e@t0=AUTO": {
+      "artifact_id": "50264b95-6cc4-4dd8-9d53-9774f3d5ca65",
+      "controls": [
+        {
+          "id": "14043167-94893288",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              52.78478240966797,
+              1.9002013206481934
+            ],
+            [
+              52.704978942871094,
+              -4.352676868438721
+            ]
+          ],
+          "approach_heading_rad": -0.012761984457895989,
+          "elevation_m": -0.3273914307355881,
+          "source": "The original front-wide recording shows a STOP sign facing the incoming lane. The sign and directed entry line share the recorded approach lane in the pinned map."
+        }
+      ],
+      "regions": [
+        {
+          "id": "source-construction-005ea4dd",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              124.5649,
+              -3.0727
+            ],
+            [
+              127.425,
+              -3.6964
+            ],
+            [
+              127.3647,
+              -4.9144
+            ],
+            [
+              124.503,
+              -4.2907
+            ]
+          ],
+          "start_us": 21073036711,
+          "end_us": 21092954427,
+          "elevation_m": -0.9270845510050656,
+          "source": "Measured fence line beside the tracked excavator and wet work area on the right."
+        }
+      ]
+    }
+  }
+}

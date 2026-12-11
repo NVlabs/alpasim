@@ -106,6 +106,10 @@ the selection thresholds are documented in `OnlineMapConfig` (`src/eval/schema.p
 without a usable snapshot are unknown. Rollouts with unknown steps are excluded from the
 aggregate metrics and listed in `results-summary.json`.
 
-Set `eval.candidate_trajectories.enabled=true` to score every plan the driver samples at each
-decision. The `candidate/...` series travel only in the rollout return, so offline ASL
+Set `eval.plan_trajectories.enabled=true` to score every plan the driver samples at each
+tick. The `plan/...` series travel only in the rollout return, so offline ASL
 evaluation does not compute them.
+With a map, `plan/map_snapshot_timestamp_us` names the online-map snapshot each
+tick's plans were scored on; it is invalid with a static map or where no snapshot covered
+the ego. A caller that re-scores those plans, such as a training-time plan
+corrector, passes that snapshot to `PlanWorldScorer.score_on_map`.

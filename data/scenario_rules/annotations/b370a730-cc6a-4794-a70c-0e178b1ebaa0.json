@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-15eaddae-2668-4969-9b1c-60942cc8fa09@t0=AUTO": {
+      "artifact_id": "b370a730-cc6a-4794-a70c-0e178b1ebaa0",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-15eaddae-guardrail",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              50.2498,
+              3.9196
+            ],
+            [
+              63.346,
+              5.422
+            ],
+            [
+              64.95074367414298,
+              5.463846970840474
+            ],
+            [
+              71.7707,
+              5.6716
+            ],
+            [
+              78.1429,
+              5.0481
+            ],
+            [
+              88.6478,
+              3.7049
+            ],
+            [
+              88.5871,
+              3.108
+            ],
+            [
+              78.1451,
+              4.4483
+            ],
+            [
+              71.7857,
+              5.0719
+            ],
+            [
+              71.75112957545907,
+              5.070847953499423
+            ],
+            [
+              71.7385,
+              4.6223
+            ],
+            [
+              63.3759,
+              4.4026
+            ],
+            [
+              50.3252,
+              2.9026
+            ],
+            [
+              45.6561,
+              1.283
+            ],
+            [
+              45.5504,
+              2.2973
+            ]
+          ],
+          "start_us": 412767364417,
+          "end_us": 412787290062,
+          "elevation_m": 0.19350110508129,
+          "source": "The illuminated temporary panels and the continuous right-hand guardrail close this shoulder. The surveyed band follows the work side through the overlap between the original and downstream measurements."
+        }
+      ]
+    }
+  }
+}

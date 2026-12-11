@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-e4a8ce47-7785-4b53-8be5-df70ae234eb6@t0=AUTO": {
+      "artifact_id": "2cdda5a4-494f-4179-9fbe-41f85b33cd16",
+      "controls": [
+        {
+          "id": "74061841-91148525",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              91.70970916748047,
+              3.816423177719116
+            ],
+            [
+              91.70178985595703,
+              1.1078448295593262
+            ]
+          ],
+          "elevation_m": -0.09726369008421898,
+          "approach_heading_rad": -0.0029237806477869,
+          "source": "The marked left-turn lane has a compound head showing a green left arrow alongside the circular green on the approach.",
+          "signals": [
+            {
+              "start_us": 13324359000,
+              "end_us": 13334960960,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

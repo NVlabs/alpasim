@@ -1,0 +1,28 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-8f9634bb-b35a-4743-be67-9c16ddfa4d48@t0=AUTO": {
+      "artifact_id": "7ab65c92-6776-4814-8731-8df64e638c87",
+      "controls": [
+        {
+          "id": "stop-before-yellow-crosswalk",
+          "kind": "stop_sign",
+          "line_xy": [
+            [
+              179.49508730207475,
+              4.364518339243951
+            ],
+            [
+              179.5169548800544,
+              -0.34729415574854716
+            ]
+          ],
+          "approach_heading_rad": 0.004640978604957474,
+          "elevation_m": -2.7863869819446943,
+          "source": "The original shutter-matched views show a STOP facing the recorded approach. The finite boundary runs along the near edge of the yellow crosswalk, confirmed in two target-pin projections."
+        }
+      ],
+      "regions": []
+    }
+  }
+}

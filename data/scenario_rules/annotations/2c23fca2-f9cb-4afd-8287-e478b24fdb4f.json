@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-fb6d1a18-16cd-45f2-b80d-fa963ff59de3@t0=AUTO": {
+      "artifact_id": "2c23fca2-f9cb-4afd-8287-e478b24fdb4f",
+      "controls": [
+        {
+          "id": "xodr-stopline-276-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              71.47927099000094,
+              78.46171197251284
+            ],
+            [
+              74.89023418635117,
+              78.63613573250879
+            ]
+          ],
+          "elevation_m": 1.6499816122667932,
+          "approach_heading_rad": 1.6218880430469087,
+          "source": "Original front-wide and telephoto source review. Three target heads share green on the recorded through approach; the lane-specific target boundary lies at the near edge of the crossing.",
+          "signals": [
+            {
+              "start_us": 1690106415754,
+              "end_us": 1690107415736,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

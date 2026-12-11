@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025-2026 NVIDIA Corporation
 
+import logging
+from collections.abc import Sequence
+
 import numpy as np
 import shapely
 import shapely.geometry
 import shapely.ops
 from alpasim_utils import geometry
+from alpasim_utils.types import scene_from_proto
 from shapely.geometry.base import BaseGeometry
 from trajdata.maps import VectorMap, vec_map_elements
 
 from eval.data import ActorPolygons, AggregationType, MetricReturn, SimulationResult
 from eval.map_source import map_source_for
+from eval.scenario_rules.core import Thresholds, load_annotations
+from eval.scenario_rules.regions import Region
 from eval.schema import EvalConfig
 from eval.scorers.base import Scorer
 
@@ -194,6 +200,24 @@ def _compute_off_lane(
     }
 
 
+def _load_map_regions(annotations, result: SimulationResult) -> list[Region]:
+    if not annotations:
+        return []
+    scene = scene_from_proto(result.session_metadata.scene)
+    try:
+        _, regions = load_annotations(
+            annotations,
+            scene.scene_key,
+            scene.source.usdz_uuid,
+        )
+    except (OSError, KeyError, TypeError, ValueError):
+        logging.getLogger(__name__).exception(
+            "Cannot apply map annotations for %s", scene.scene_key
+        )
+        return []
+    return regions
+
+
 def _is_offroad(
     vec_map: VectorMap,
     ego_xyzh: np.ndarray,
@@ -203,13 +227,16 @@ def _is_offroad(
     current_lanes_containing_polygon: list[vec_map_elements.RoadLane],
     lane_union: BaseGeometry | None,
     cushion_m: float = 0.0,
+    drivable_areas: Sequence[Region] = (),
+    timestamp_us: int,
+    elevation_tolerance_m: float,
 ) -> bool:
     """Classify one ego pose with the lane-containment and road-edge contact rule.
 
-    The executed drive and the candidate scorer share this rule. ``cushion_m`` (candidate
-    labels only) makes it stricter: a footprint closer than this to the road edge is
-    off-road, and the lane union has to contain the footprint grown by the cushion, not
-    the footprint alone.
+    When a footprint touches a road edge, active drivable areas at the ego's elevation
+    extend the nearby lane surface. Their union must cover the whole footprint.
+    Sampled plans can also require a clearance from road edges. With a cushion,
+    the surface must cover the footprint grown by that distance.
     """
     if current_lanes_containing_polygon:
         return False
@@ -223,7 +250,20 @@ def _is_offroad(
     if not _has_map_element_kdtree(vec_map, vec_map_elements.MapElementType.ROAD_EDGE):
         return False
     distance = _closest_road_edge_distance_2d(vec_map, ego_xyzh, ego_polygon)
-    return distance < max(1e-3, cushion_m)
+    if distance >= max(1e-3, cushion_m):
+        return False
+
+    additions = [
+        area.polygon
+        for area in drivable_areas
+        if area.active_at(timestamp_us, ego_xyzh[2], elevation_tolerance_m)
+        and area.polygon.intersects(cushioned)
+    ]
+    if not additions:
+        return True
+    if lane_union is not None:
+        additions.append(lane_union)
+    return not shapely.union_all(additions).covers(cushioned)
 
 
 class OffRoadScorer(Scorer):
@@ -257,9 +297,14 @@ class OffRoadScorer(Scorer):
         timestamps = list(simulation_result.timestamps_us)
         offroad, wrong_lane, lane_boundary_dist = [], [], []
         valid, lane_valid = [], []
-        ego_poses = simulation_result.actor_trajectories["EGO"].interpolate_poses_list(
+        ego_traj = simulation_result.actor_trajectories["EGO"]
+        ego_poses = ego_traj.interpolate_poses_list(
             np.asarray(timestamps, dtype=np.uint64)
         )
+        rules = self.cfg.scorers.scenario_rules
+        regions = _load_map_regions(rules.annotations_path, simulation_result)
+        drivable_areas = [r for r in regions if r.kind == "drivable_area"]
+        tolerance = Thresholds(**rules.thresholds).max_elevation_delta_m
         for ts, ego_pose in zip(timestamps, ego_poses, strict=True):
             vec_map = source.map_at(int(ts), ego_pose)
             if vec_map is None:
@@ -289,6 +334,9 @@ class OffRoadScorer(Scorer):
                         "curr_lanes_containing_polygon"
                     ],
                     lane_union=lane_union,
+                    timestamp_us=int(ts),
+                    drivable_areas=drivable_areas,
+                    elevation_tolerance_m=tolerance,
                 )
             )
             wrong_lane.append(

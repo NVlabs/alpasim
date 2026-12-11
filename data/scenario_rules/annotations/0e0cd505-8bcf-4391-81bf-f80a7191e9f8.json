@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-000525f6-3999-4812-9924-8adff40ca514@t0=AUTO": {
+      "artifact_id": "0e0cd505-8bcf-4391-81bf-f80a7191e9f8",
+      "controls": [
+        {
+          "id": "64310146-76951973",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              216.83779907226562,
+              6.988248348236084
+            ],
+            [
+              216.8887176513672,
+              3.685532331466675
+            ]
+          ],
+          "approach_heading_rad": 0.015415962240447171,
+          "elevation_m": 7.184995412826538,
+          "source": "Both lane-linked heads switch from red to green on the recorded approach. Frame 316 blends the two indications in one exposure.",
+          "signals": [
+            {
+              "start_us": 5836134000,
+              "end_us": 5846684744,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 5846718078,
+              "end_us": 5856118069,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

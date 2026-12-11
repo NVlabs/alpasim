@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-355045f7-e540-4690-bce8-4f4a8d0a87ee@t0=AUTO": {
+      "artifact_id": "7aa3eb72-d7fc-4b50-96da-20fc819d4500",
+      "controls": [
+        {
+          "id": "16475358-16632892",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              83.14720916748047,
+              5.7525529861450195
+            ],
+            [
+              83.82648468017578,
+              3.0202507972717285
+            ]
+          ],
+          "elevation_m": 0.8560754954814911,
+          "approach_heading_rad": 0.2436692648407594,
+          "source": "The heads governing the first intersection beside the white wall show green until the crossing.",
+          "signals": [
+            {
+              "start_us": 14695767000,
+              "end_us": 14703325242,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        },
+        {
+          "id": "16476133-16432646",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              196.5819549560547,
+              50.31100082397461
+            ],
+            [
+              197.6320037841797,
+              47.70954132080078
+            ]
+          ],
+          "elevation_m": 1.7037517428398132,
+          "approach_heading_rad": 0.3836389475480748,
+          "source": "The forward overhead and roadside heads at the separate tree-lined intersection are green on approach.",
+          "signals": [
+            {
+              "start_us": 14695767000,
+              "end_us": 14714191872,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

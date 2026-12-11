@@ -15,6 +15,9 @@ from eval.schema import OnlineMapConfig
 class StaticMapSource:
     """Every pose uses the scene's static vector map."""
 
+    # A static map has no snapshots.
+    snapshot_timestamp_us: int | None = None
+
     def __init__(self, vec_map: VectorMap) -> None:
         self._vec_map = vec_map
 
@@ -43,6 +46,8 @@ class OnlineMapSource:
         self._cfg = cfg
         self._aabb_to_rig = ego_coords_rig_to_aabb_center.inverse()
         self._previous_index: int | None = None
+        # The usable snapshot the last ``map_at`` call selected; None when none covered the pose.
+        self.snapshot_timestamp_us: int | None = None
         self._observed: list[float] = []
         self._snapshot_timestamps_us: list[float] = []
         self._distances_m: list[float] = []
@@ -62,6 +67,9 @@ class OnlineMapSource:
         )
         if index is not None:
             self._previous_index = index
+        self.snapshot_timestamp_us = (
+            int(self._online_map.timestamps_us[index]) if observed else None
+        )
         self._observed.append(float(observed))
         self._snapshot_timestamps_us.append(
             float(self._online_map.timestamps_us[index])

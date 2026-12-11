@@ -93,9 +93,7 @@ class Alpamayo2Model(BaseTrajectoryModel):
             context_length=context_length or cls.DEFAULT_CONTEXT_LENGTH,
             force_determinism=model_cfg.force_determinism,
             num_traj_samples=model_cfg.num_trajectory_samples,
-            trajectory_candidate_microbatch_size=(
-                model_cfg.trajectory_candidate_microbatch_size
-            ),
+            plan_microbatch_size=model_cfg.plan_microbatch_size,
             diffusion_expert_cuda_graph=model_cfg.diffusion_expert_cuda_graph,
             diffusion_expert_cuda_graph_max_graphs=(
                 model_cfg.diffusion_expert_cuda_graph_max_graphs
@@ -112,7 +110,7 @@ class Alpamayo2Model(BaseTrajectoryModel):
         camera_ids: list[str],
         context_length: int = DEFAULT_CONTEXT_LENGTH,
         num_traj_samples: int = 1,
-        trajectory_candidate_microbatch_size: int | None = None,
+        plan_microbatch_size: int | None = None,
         diffusion_expert_cuda_graph: bool = False,
         diffusion_expert_cuda_graph_max_graphs: int = 4,
         top_p: float = 0.98,
@@ -135,8 +133,8 @@ class Alpamayo2Model(BaseTrajectoryModel):
             camera_ids: Camera logical IDs; must be a subset of the Alpamayo rig.
             context_length: Number of temporal frames per camera.
             num_traj_samples: Trajectory samples to draw before selection.
-            trajectory_candidate_microbatch_size: Maximum candidates sampled in
-                each sequential model call. Unset samples all candidates at once.
+            plan_microbatch_size: Maximum plans sampled in
+                each sequential model call. Unset samples all plans at once.
             diffusion_expert_cuda_graph: Replay diffusion expert forwards with
                 exact-shape CUDA graphs.
             diffusion_expert_cuda_graph_max_graphs: Maximum prompt-shape graphs
@@ -161,14 +159,10 @@ class Alpamayo2Model(BaseTrajectoryModel):
             raise ValueError(
                 f"num_traj_samples must be at least 1, got {num_traj_samples}."
             )
-        if (
-            trajectory_candidate_microbatch_size is not None
-            and trajectory_candidate_microbatch_size < 1
-        ):
+        if plan_microbatch_size is not None and plan_microbatch_size < 1:
             raise ValueError(
-                "trajectory_candidate_microbatch_size must be at least 1 when "
-                "set, got "
-                f"{trajectory_candidate_microbatch_size}."
+                "plan_microbatch_size must be at least 1 when "
+                f"set, got {plan_microbatch_size}."
             )
         if (
             selection_strategy is not TrajectorySelectionStrategy.ALWAYS_FIRST
@@ -216,10 +210,10 @@ class Alpamayo2Model(BaseTrajectoryModel):
         self._model.eval()
         if diffusion_expert_cuda_graph:
             graph_max_batch_size = num_traj_samples
-            if trajectory_candidate_microbatch_size is not None:
+            if plan_microbatch_size is not None:
                 graph_max_batch_size = min(
                     graph_max_batch_size,
-                    trajectory_candidate_microbatch_size,
+                    plan_microbatch_size,
                 )
             self._model.enable_diffusion_expert_cuda_graph(
                 max_batch_size=graph_max_batch_size,
@@ -243,9 +237,7 @@ class Alpamayo2Model(BaseTrajectoryModel):
         self._camera_ids = camera_ids
         self._context_length = context_length
         self._num_traj_samples = num_traj_samples
-        self._trajectory_candidate_microbatch_size = (
-            trajectory_candidate_microbatch_size
-        )
+        self._plan_microbatch_size = plan_microbatch_size
         self._top_p = top_p
         self._temperature = temperature
         self._diffusion_steps = diffusion_steps
@@ -256,12 +248,12 @@ class Alpamayo2Model(BaseTrajectoryModel):
 
         logger.info(
             "Initialised Alpamayo2Model with %d cameras, context_length=%d, "
-            "num_traj_samples=%d, trajectory_candidate_microbatch_size=%s, "
+            "num_traj_samples=%d, plan_microbatch_size=%s, "
             "selection_strategy=%s",
             len(camera_ids),
             context_length,
             num_traj_samples,
-            trajectory_candidate_microbatch_size,
+            plan_microbatch_size,
             selection_strategy,
         )
         if diffusion_expert_cuda_graph:
@@ -386,28 +378,26 @@ class Alpamayo2Model(BaseTrajectoryModel):
         )
         model_inputs = helper.to_device(model_inputs, self._device)
 
-        pred_xyz, pred_rot, _logprob, extra = self._sample_trajectory_candidates(
-            model_inputs
-        )
+        pred_xyz, pred_rot, _logprob, extra = self._sample_plans(model_inputs)
 
-        # Candidates are in the rig frame at t0, shaped
+        # Sampled plans are in the rig frame at t0, shaped
         # [batch=1, num_traj_sets=1, K, T, ...] -> (K, T, ...).
-        candidate_positions = pred_xyz[0, 0].float().cpu().numpy()
-        candidate_rotations = pred_rot[0, 0].float().cpu().numpy()
+        plan_positions = pred_xyz[0, 0].float().cpu().numpy()
+        plan_rotations = pred_rot[0, 0].float().cpu().numpy()
         waypoint_timestamps_us = self._waypoint_timestamps_us(
-            planning_t0_us, num_waypoints=candidate_positions.shape[1]
+            planning_t0_us, num_waypoints=plan_positions.shape[1]
         )
         select_ix = select_trajectory(
-            candidate_positions=candidate_positions,
-            candidate_timestamps_us=waypoint_timestamps_us,
+            plan_positions=plan_positions,
+            plan_timestamps_us=waypoint_timestamps_us,
             previous_plan_in_local=prediction_input.previous_plan,
             pose_local_to_rig_t0=pose_local_to_rig_t0,
             strategy=self._selection_strategy,
             max_num_distance_points=self._max_num_distance_points,
             skip_first_n_distance_points=self._skip_first_n_distance_points,
         )
-        selected_positions = candidate_positions[select_ix]
-        selected_rotations = candidate_rotations[select_ix]
+        selected_positions = plan_positions[select_ix]
+        selected_rotations = plan_rotations[select_ix]
 
         reasoning_text = None
         if "cot" in extra:
@@ -415,8 +405,8 @@ class Alpamayo2Model(BaseTrajectoryModel):
             logger.info("Alpamayo2Model Chain-of-Causation: %s", reasoning_text)
 
         return ModelPrediction(
-            candidate_positions=candidate_positions,
-            candidate_rotations=candidate_rotations,
+            plan_positions=plan_positions,
+            plan_rotations=plan_rotations,
             selected_index=select_ix,
             reasoning_text=reasoning_text,
             model_t0_us=planning_t0_us,
@@ -430,11 +420,11 @@ class Alpamayo2Model(BaseTrajectoryModel):
             ),
         )
 
-    def _sample_trajectory_candidates(
+    def _sample_plans(
         self, model_inputs: dict[str, Any]
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, np.ndarray]]:
-        """Sample candidates sequentially when a microbatch limit is configured."""
-        microbatch_size = self._trajectory_candidate_microbatch_size
+        """Sample plans sequentially when a microbatch limit is configured."""
+        microbatch_size = self._plan_microbatch_size
         if microbatch_size is None or microbatch_size >= self._num_traj_samples:
             sample_sizes = [self._num_traj_samples]
         else:
@@ -469,7 +459,7 @@ class Alpamayo2Model(BaseTrajectoryModel):
         extra_keys = extra_samples[0].keys()
         if any(sample.keys() != extra_keys for sample in extra_samples[1:]):
             raise RuntimeError(
-                "Alpamayo2 candidate microbatches returned inconsistent extra keys."
+                "Alpamayo2 plan microbatches returned inconsistent extra keys."
             )
         return (
             torch.cat(pred_xyz_samples, dim=2),

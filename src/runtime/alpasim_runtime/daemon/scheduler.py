@@ -7,6 +7,7 @@ import asyncio
 import logging
 import shutil
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -113,6 +114,13 @@ class PendingReservation:
     dispatch_kind: DispatchKind
 
 
+RendererAvailable = Callable[[PendingRolloutJob, str], bool]
+
+
+def _renderer_available(job: PendingRolloutJob, address: str) -> bool:
+    return True
+
+
 class DispatchStrategy(Protocol):
     """Narrow interface for job-selection and pending-job bookkeeping.
 
@@ -135,7 +143,9 @@ class DispatchStrategy(Protocol):
 
     def add_pending(self, job: PendingRolloutJob) -> None: ...
 
-    def try_reserve(self) -> PendingReservation | None:
+    def try_reserve(
+        self, available: RendererAvailable = _renderer_available
+    ) -> PendingReservation | None:
         """Select the best pending job and pre-acquire a renderer slot.
 
         Must only be called while ``pending_count > 0``.  Returns ``None``
@@ -180,12 +190,24 @@ class FifoDispatch:
     def add_pending(self, job: PendingRolloutJob) -> None:
         self._queue.append(job)
 
-    def try_reserve(self) -> PendingReservation | None:
-        slot = self._renderer_pool.try_acquire()
+    def try_reserve(
+        self, available: RendererAvailable = _renderer_available
+    ) -> PendingReservation | None:
+        job = self._queue[0]
+        addresses = (
+            {
+                address
+                for address in self._renderer_pool.free_addresses()
+                if available(job, address)
+            }
+            if job.raw_renderer_by_driver
+            else None
+        )
+        slot = self._renderer_pool.try_acquire(addresses=addresses)
         if slot is None:
             return None
         return PendingReservation(
-            self._queue[0],
+            job,
             slot,
             dispatch_kind="fifo",
         )
@@ -395,6 +417,7 @@ class ClipAffineDispatch:
         self,
         address_clips: dict[str, set[str]],
         free_slot_counts: dict[str, int],
+        available: RendererAvailable,
     ) -> tuple[str, str] | None:
         """Pair a pending clip with an address that already holds it.
 
@@ -419,6 +442,7 @@ class ClipAffineDispatch:
                 for clip_id in address_clips.get(address, {})
                 if clip_id in self._pending_by_clip
                 and self._can_activate_clip(address, clip_id)
+                and available(self._pending_by_clip[clip_id][0], address)
             }
             for address in self._renderer_pool.address_order
             if free_slot_counts[address] > 0
@@ -439,13 +463,14 @@ class ClipAffineDispatch:
         self,
         address_clips: dict[str, set[str]],
         free_slot_counts: dict[str, int],
+        available: RendererAvailable,
     ) -> PendingReservation | None:
         """Reserve a slot for the best affine match in *address_clips*.
 
         Returns a ``cached_affine`` reservation for the head job of the
         matched clip's queue, or ``None`` when no match exists.
         """
-        match = self._best_affine_match(address_clips, free_slot_counts)
+        match = self._best_affine_match(address_clips, free_slot_counts, available)
         if match is None:
             return None
         address, clip_id = match
@@ -464,6 +489,7 @@ class ClipAffineDispatch:
         dispatch_kind: DispatchKind,
         cold_candidates: list[str],
         excluded_addresses: set[str],
+        available: RendererAvailable,
     ) -> PendingReservation | None:
         """Reserve a slot for *job* on a renderer that will cold-load its clip.
 
@@ -485,6 +511,7 @@ class ClipAffineDispatch:
                 candidate
                 for candidate in cold_candidates
                 if candidate not in excluded_addresses
+                and available(job, candidate)
                 and self._can_activate_clip(candidate, job.scene.source.source_id)
             ),
             None,
@@ -499,7 +526,9 @@ class ClipAffineDispatch:
             dispatch_kind=dispatch_kind,
         )
 
-    def try_reserve(self) -> PendingReservation | None:
+    def try_reserve(
+        self, available: RendererAvailable = _renderer_available
+    ) -> PendingReservation | None:
         # Slot and active-clip state only changes through commit/on_result,
         # so one snapshot serves the whole call.
         free_slot_counts = self._renderer_pool.free_slot_counts()
@@ -507,7 +536,9 @@ class ClipAffineDispatch:
             return None
 
         # Tier 1: confirmed cache affinity.
-        reservation = self._reserve_affine(self._address_clips, free_slot_counts)
+        reservation = self._reserve_affine(
+            self._address_clips, free_slot_counts, available
+        )
         if reservation is not None:
             return reservation
 
@@ -531,6 +562,9 @@ class ClipAffineDispatch:
         # renderer where the clip is absent, up to the per-clip bound.
         for clip_id, jobs in self._pending_by_clip.items():
             locations = self._clip_locations(clip_id)
+            paired_renderers = jobs[0].raw_renderer_by_driver.values()
+            if paired_renderers:
+                locations = locations.intersection(paired_renderers)
             if len(locations) >= self._max_renderers_per_clip:
                 continue
             reservation = self._reserve_non_affine(
@@ -538,6 +572,7 @@ class ClipAffineDispatch:
                 dispatch_kind="cold_initial" if not locations else "cold_replica",
                 cold_candidates=cold_candidates,
                 excluded_addresses=locations,
+                available=available,
             )
             if reservation is not None:
                 return reservation
@@ -770,6 +805,22 @@ class DaemonScheduler:
         async with self._dispatch_lock:
             await self._dispatch_once_locked()
 
+    def _drivers_for_renderer(
+        self, job: PendingRolloutJob, renderer: str
+    ) -> set[str] | None:
+        if not job.raw_renderer_by_driver:
+            return None
+        return {
+            driver
+            for driver, paired_renderer in job.raw_renderer_by_driver.items()
+            if paired_renderer == renderer
+        }
+
+    def _paired_driver_available(self, job: PendingRolloutJob, renderer: str) -> bool:
+        drivers = self._drivers_for_renderer(job, renderer)
+        pools = self._request_pools.get(job.request_id, self._pools)
+        return drivers is None or bool(drivers & pools["driver"].free_addresses())
+
     async def _dispatch_once_locked(self) -> None:
         """Greedily dispatch pending jobs via the active strategy.
 
@@ -778,7 +829,7 @@ class DaemonScheduler:
         rolling back the renderer slot on failure.
         """
         while self._strategy.pending_count > 0:
-            reservation = self._strategy.try_reserve()
+            reservation = self._strategy.try_reserve(self._paired_driver_available)
             if reservation is None:
                 return
 
@@ -789,7 +840,11 @@ class DaemonScheduler:
             }
 
             acquired = try_acquire_all(
-                required_pools, renderer_slot=reservation.renderer_slot
+                required_pools,
+                renderer_slot=reservation.renderer_slot,
+                driver_addresses=self._drivers_for_renderer(
+                    job, reservation.renderer_slot.address
+                ),
             )
             if acquired is None:
                 # try_acquire_all already released renderer_slot.
@@ -822,6 +877,7 @@ class DaemonScheduler:
                 session_uuid=job.session_uuid,
                 session_seed=job.session_seed,
                 ego_history_bytes=job.ego_history_bytes,
+                image_transport_profile=job.image_transport_profile,
             )
             self._runtime.submit_assigned_job(assigned)
             self._in_flight[assigned.job_id] = _InFlightEntry(

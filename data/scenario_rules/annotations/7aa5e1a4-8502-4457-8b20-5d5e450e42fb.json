@@ -1,0 +1,119 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-40fc64e5-b2ce-4f35-ac58-ecd3f9964818@t0=AUTO": {
+      "artifact_id": "7aa5e1a4-8502-4457-8b20-5d5e450e42fb",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-40fc64e5",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              85.6781,
+              -13.3911
+            ],
+            [
+              92.1847,
+              -14.8796
+            ],
+            [
+              106.4855,
+              -18.9801
+            ],
+            [
+              127.6635,
+              -26.3052
+            ],
+            [
+              127.3691,
+              -27.0164
+            ],
+            [
+              106.2394,
+              -19.7097
+            ],
+            [
+              91.9737,
+              -15.6201
+            ],
+            [
+              85.5233,
+              -14.1453
+            ]
+          ],
+          "start_us": 299180612235,
+          "end_us": 299200522658,
+          "elevation_m": -2.401521766589582,
+          "source": "Water-filled barrier bank protects the right side before the intersection. Ends at the bend, before the next separately channelled movement."
+        },
+        {
+          "id": "right-barriers-round-bend",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              127.6635,
+              -26.3052
+            ],
+            [
+              137.6,
+              -33.5764
+            ],
+            [
+              139.2246,
+              -36.1154
+            ],
+            [
+              140.004,
+              -37.8219
+            ],
+            [
+              141.3551,
+              -40.2471
+            ],
+            [
+              141.6957,
+              -41.8875
+            ],
+            [
+              142.0068,
+              -42.4124
+            ],
+            [
+              141.3461,
+              -42.8077
+            ],
+            [
+              140.9582,
+              -42.1088
+            ],
+            [
+              140.6442,
+              -40.5429
+            ],
+            [
+              139.3196,
+              -38.1747
+            ],
+            [
+              138.555,
+              -36.4955
+            ],
+            [
+              137.1018,
+              -34.1635
+            ],
+            [
+              127.3691,
+              -27.0164
+            ]
+          ],
+          "start_us": 299180612235,
+          "end_us": 299200522658,
+          "elevation_m": -4.4078,
+          "source": "Continuous roadside water-filled barriers follow the bend to the approach to the crosswalk. The polygon stays behind their measured road-facing feet and ends before the gap to the separate red bank."
+        }
+      ]
+    }
+  }
+}

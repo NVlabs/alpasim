@@ -168,7 +168,7 @@ def test_edge_prediction_preserves_planning_origin_and_body_rotations():
     assert prediction.model_t0_us == 3_000_000
     assert prediction.waypoint_timestamps_us[0] == 3_100_000
     assert prediction.waypoint_timestamps_us[-1] == 9_400_000
-    np.testing.assert_allclose(prediction.candidate_rotations[0, 0], body_rotation)
+    np.testing.assert_allclose(prediction.plan_rotations[0, 0], body_rotation)
     np.testing.assert_allclose(prediction.selected_plan.positions[0], [3.1, 0, 0])
     assert prediction.reasoning_text == "Drive safely"
 

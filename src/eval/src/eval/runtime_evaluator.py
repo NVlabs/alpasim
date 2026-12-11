@@ -46,11 +46,10 @@ def _evaluate_in_subprocess(
     writes metrics to parquet, and optionally renders video.
     """
     evaluator = ScenarioEvaluator(eval_config)
-    eval_result = evaluator.evaluate(scenario_input, score_candidates=True)
+    eval_result = evaluator.evaluate(scenario_input, score_plans=True, score_scene=True)
 
     os.makedirs(os.path.dirname(metrics_path), exist_ok=True)
-    if eval_result.metrics_df is not None and len(eval_result.metrics_df) > 0:
-        eval_result.metrics_df.write_parquet(metrics_path)
+    eval_result.write_metrics(metrics_path)
 
     if render_video:
         # Video dependencies are optional for score-only evaluation.  Import

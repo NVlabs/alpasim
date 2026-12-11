@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-6404193c-f3a9-4172-8852-d6b157d2dd1a@t0=AUTO": {
+      "artifact_id": "4f5f64d6-2f19-4424-bedd-7ada5476096d",
+      "controls": [
+        {
+          "id": "xodr-stopline-512-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              97.97312582943354,
+              -0.5637098119718091
+            ],
+            [
+              97.683791825035,
+              -3.5266497910648593
+            ]
+          ],
+          "elevation_m": 0.5077539371372966,
+          "approach_heading_rad": -0.0973423571996043,
+          "source": "Original front-wide and telephoto source review. The overhead and right roadside heads show green on the recorded through approach along the wall. The gold target line matches the transverse stripe.",
+          "signals": [
+            {
+              "start_us": 2161004204,
+              "end_us": 2164704197,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

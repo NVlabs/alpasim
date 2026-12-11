@@ -25,6 +25,7 @@ from alpasim_runtime.unbound_rollout import UnboundRollout
 from alpasim_utils.geometry import Pose, Trajectory, trajectory_to_grpc
 from alpasim_utils.scenario import AABB, CameraId, Rig, TrafficObject, TrafficObjects
 from alpasim_utils.types import T0_AUTO, ClipDataSource, Scene
+from alpasim_utils.yaml_utils import typed_parse_config
 
 
 def _scene(
@@ -795,3 +796,46 @@ def test_create_without_navigation_leaves_no_navigator(tmp_path) -> None:
     )
 
     assert rollout.route_navigator is None
+
+
+def test_create_uses_yaml_loaded_vehicle_override(tmp_path) -> None:
+    """``typed_parse_config`` returns an OmegaConf node for ``vehicle``; rollout creation
+    still computes ``rig_to_aabb_center`` from it."""
+    config_path = tmp_path / "sim_config.yaml"
+    config_path.write_text(
+        yaml.safe_dump(
+            {
+                "n_sim_steps": 2,
+                "n_rollouts": 1,
+                "control_timestep_us": 100_000,
+                "force_gt_duration_us": 100_000,
+                "skip_driver_during_force_gt": True,
+                "min_traffic_duration_us": 0,
+                "cameras": [
+                    {"logical_id": "camera_front"},
+                    {"logical_id": "camera_left"},
+                ],
+                "vehicle": {
+                    "aabb_x_m": 6.0,
+                    "aabb_y_m": 2.0,
+                    "aabb_z_m": 1.0,
+                    "aabb_x_offset_m": -2.5,
+                },
+            }
+        )
+    )
+    sim_cfg = typed_parse_config(config_path, SimulationConfig)
+
+    rollout = UnboundRollout.create(
+        simulation_config=sim_cfg,
+        scene=_scene(),
+        version_ids=RolloutMetadata.VersionIds(),
+        data_source=_artifact(),
+        rollouts_dir=str(tmp_path),
+        renderer_service=_sensorsim_renderer(),
+    )
+
+    assert rollout.transform_ego_coords_ds_to_aabb.vec3.tolist() == pytest.approx(
+        [0.5, 0.0, 0.5]
+    )
+    assert rollout.ego_aabb == AABB(x=6.0, y=2.0, z=1.0)

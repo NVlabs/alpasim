@@ -2280,7 +2280,7 @@ class MetricReturn:
     valid: list[bool]
     # How should the values be aggregated over the simulation time?
     time_aggregation: AggregationType
-    # Arbitrary info about the metric. Currently not used.
+    # Optional per-series details for in-memory consumers.
     info: str | None = None
 
     # What valid=False means. False: the metric does not apply at that step, and

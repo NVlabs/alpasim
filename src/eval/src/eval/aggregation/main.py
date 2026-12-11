@@ -15,11 +15,9 @@ from omegaconf import OmegaConf
 
 from eval.aggregation import processing, utils
 from eval.aggregation.failed_rollouts import FailedRolloutInput
-from eval.aggregation.modifiers import (
-    MetricAggregationModifiers,
-    RemoveTimestepsAfterEvent,
-)
+from eval.aggregation.modifiers import MetricAggregationModifiers
 from eval.aggregation.processing import ProcessedMetricDFs
+from eval.scenario_rules.reports import collect_rollout_reports
 from eval.schema import EvalConfig, SceneScoreConfig
 
 WIZARD_FILE = "wizard-config.yaml"
@@ -74,6 +72,7 @@ def _aggregate_metrics(
     failed_rollouts: list[FailedRolloutInput] | None = None,
     scene_score_config: SceneScoreConfig | None = None,
     allow_aggregation_with_failed_rollouts: bool = False,
+    scenario_rules_summary: dict | None = None,
 ) -> ProcessedMetricDFs | None:
     """
     Aggregate metrics from job directories.
@@ -97,6 +96,7 @@ def _aggregate_metrics(
                 str(aggregate_dir),
                 failed_rollouts=failed_rollouts,
                 scene_score_config=scene_score_config,
+                scenario_rules_summary=scenario_rules_summary,
             )
             logger.warning(
                 "No metrics files were written; recorded %d failed rollout(s) "
@@ -124,6 +124,7 @@ def _aggregate_metrics(
         additional_modifiers=modifiers,
         failed_rollouts=failed_rollouts,
         scene_score_config=scene_score_config,
+        scenario_rules_summary=scenario_rules_summary,
         allow_aggregation_with_failed_rollouts=allow_aggregation_with_failed_rollouts,
     )
 
@@ -151,12 +152,9 @@ def _run_aggregation_core(
     """
     os.makedirs(aggregate_dir, exist_ok=True)
 
-    modifiers = [
-        RemoveTimestepsAfterEvent(
-            pl.col("dist_to_gt_trajectory")
-            >= cfg.aggregation_modifiers.max_dist_to_gt_trajectory
-        ),
-    ]
+    modifiers = processing.gt_corridor_modifiers(
+        cfg.aggregation_modifiers.max_dist_to_gt_trajectory
+    )
 
     processed_dfs = _aggregate_metrics(
         job_dirs,
@@ -164,6 +162,9 @@ def _run_aggregation_core(
         modifiers,
         failed_rollouts=failed_rollouts,
         scene_score_config=cfg.scene_score,
+        scenario_rules_summary=collect_rollout_reports(
+            job_dirs, aggregate_dir, cfg.scorers.scenario_rules.annotations_path
+        ),
         allow_aggregation_with_failed_rollouts=cfg.allow_aggregation_with_failed_rollouts,
     )
     if processed_dfs is None:

@@ -1,0 +1,67 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2854bbf0-3dac-431a-9e48-4c26ebcd1c77@t0=AUTO": {
+      "artifact_id": "460e42a6-f994-4823-8b49-dad62c582f0c",
+      "controls": [
+        {
+          "id": "18161707-18039005",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              37.79442596435547,
+              154.2249755859375
+            ],
+            [
+              40.657955169677734,
+              153.50389099121094
+            ]
+          ],
+          "elevation_m": -6.704511642456055,
+          "approach_heading_rad": 1.324108521239042,
+          "source": "The two signal heads governing the straight lanes show red throughout the visible approach. The painted stop bar spans the straight lane to the left of the island.",
+          "signals": [
+            {
+              "start_us": 8679498000,
+              "end_us": 8699498001,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Recorded ClipGT rig and front-wide clock. The full-clip phase extends the observed indication across portions where this signal is out of view, per scene review."
+          }
+        },
+        {
+          "id": "17732150-18039006",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              45.955867767333984,
+              150.28292846679688
+            ],
+            [
+              47.1014518737793,
+              144.93470764160156
+            ]
+          ],
+          "elevation_m": -6.523983478546143,
+          "approach_heading_rad": 0.2110105234583981,
+          "source": "The channelized right-turn lane has its own solid stop bar before the crossing and its own two red vehicle signals. Both mapped heads (31468358 and 34045564) face this movement. The blue mandatory-right sign is mounted above the red signal. The Sindelfingen recording shows no green arrow plate or illuminated green arrow permitting a right turn on red.",
+          "signals": [
+            {
+              "start_us": 8679498000,
+              "end_us": 8699498001,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Recorded ClipGT rig and front-wide clock. The full-clip phase extends the observed indication across portions where this signal is out of view, per scene review."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

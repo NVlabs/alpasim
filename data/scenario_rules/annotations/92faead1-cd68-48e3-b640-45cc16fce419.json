@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-225eb8de-bf61-4fa9-b4b1-1f749cf8b57f@t0=AUTO": {
+      "artifact_id": "92faead1-cd68-48e3-b640-45cc16fce419",
+      "controls": [
+        {
+          "id": "xodr-stopline-753-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              136.40928773130418,
+              6.411678810812171
+            ],
+            [
+              136.76358470905873,
+              3.344307820938754
+            ]
+          ],
+          "elevation_m": 0.03458045972543436,
+          "approach_heading_rad": 0.11499550051113468,
+          "source": "Original front-wide and telephoto source review. The target overhead and right roadside heads share green above the through lane, whose stop bar aligns beyond its painted arrow.",
+          "signals": [
+            {
+              "start_us": 1660314507,
+              "end_us": 1662214505,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

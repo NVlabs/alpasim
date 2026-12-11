@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import numpy as np
 import pytest
 from alpasim_runtime.config import PhysicsUpdateMode
+from alpasim_runtime.errors import InvalidSceneError
 from alpasim_runtime.event_loop import (
     EventBasedRollout,
     _build_initial_ego_trajectory,
@@ -231,11 +232,13 @@ def test_create_event_rollout_uses_renderer_service() -> None:
     assert rollout.renderer_service is renderer_service
 
 
-def test_initial_ego_context_uses_all_gt_samples_through_first_policy(
+def _build_map_less_rollout(
     simple_trajectory: Trajectory,
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
+    eval_config: SimpleNamespace,
+    frame_quality: MagicMock,
+) -> EventBasedRollout:
     monkeypatch.setattr("alpasim_runtime.event_loop.RuntimeEvaluator", MagicMock())
     monkeypatch.setattr(
         "alpasim_runtime.event_loop.RouteGenerator.create",
@@ -261,8 +264,7 @@ def test_initial_ego_context_uses_all_gt_samples_through_first_policy(
         write_asl=False,
     )
 
-    frame_quality = MagicMock(skip=False)
-    rollout = EventBasedRollout(
+    return EventBasedRollout(
         unbound=unbound,
         data_source=MagicMock(),
         driver=MagicMock(),
@@ -272,8 +274,25 @@ def test_initial_ego_context_uses_all_gt_samples_through_first_policy(
         controller=MagicMock(),
         frame_quality=frame_quality,
         camera_catalog=MagicMock(),
-        eval_config=SimpleNamespace(enabled=True),
+        eval_config=eval_config,
         eval_executor=MagicMock(),
+    )
+
+
+def test_initial_ego_context_uses_all_gt_samples_through_first_policy(
+    simple_trajectory: Trajectory,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frame_quality = MagicMock(skip=False)
+    rollout = _build_map_less_rollout(
+        simple_trajectory,
+        tmp_path,
+        monkeypatch,
+        eval_config=SimpleNamespace(
+            enabled=True, scene_score=SimpleNamespace(enabled=False)
+        ),
+        frame_quality=frame_quality,
     )
 
     assert rollout.ego_trajectory_estimate.timestamps_us.tolist() == [0, 100_000]
@@ -283,6 +302,54 @@ def test_initial_ego_context_uses_all_gt_samples_through_first_policy(
     assert frame_quality not in rollout.broadcaster.handlers
     state = rollout._create_rollout_state()
     assert state.last_egopose_update_us is None
+
+
+@pytest.mark.parametrize("online_maps", ["off", "no sidecar for the scene"])
+def test_map_less_rollout_with_scene_score_is_an_invalid_scene(
+    simple_trajectory: Trajectory,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    online_maps: str,
+) -> None:
+    directory = None
+    if online_maps == "no sidecar for the scene":
+        directory = tmp_path / "online-maps"
+        directory.mkdir()
+        (directory / "other-uuid.online_map.json.gz").touch()
+    with pytest.raises(InvalidSceneError, match="eval.scene_score.enabled=false"):
+        _build_map_less_rollout(
+            simple_trajectory,
+            tmp_path,
+            monkeypatch,
+            eval_config=SimpleNamespace(
+                enabled=True,
+                scene_score=SimpleNamespace(enabled=True),
+                online_map=SimpleNamespace(directory=directory and str(directory)),
+            ),
+            frame_quality=MagicMock(skip=False),
+        )
+
+
+def test_scene_without_static_map_runs_on_its_online_map(
+    simple_trajectory: Trajectory,
+    tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The eval service scores `offroad` on the scene's online-map sidecar.
+    directory = tmp_path / "online-maps"
+    directory.mkdir()
+    (directory / "test-uuid.online_map.json.gz").touch()
+    _build_map_less_rollout(
+        simple_trajectory,
+        tmp_path,
+        monkeypatch,
+        eval_config=SimpleNamespace(
+            enabled=True,
+            scene_score=SimpleNamespace(enabled=True),
+            online_map=SimpleNamespace(directory=str(directory)),
+        ),
+        frame_quality=MagicMock(skip=False),
+    )
 
 
 @pytest.mark.asyncio

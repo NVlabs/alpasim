@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-96cc7239-9216-4579-aa86-40f9f36280ea@t0=AUTO": {
+      "artifact_id": "26f94669-e09e-4092-940c-bd43c44f53fc",
+      "controls": [
+        {
+          "id": "28465720-28570155",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              107.48188781738281,
+              -9.876701354980469
+            ],
+            [
+              107.78202819824219,
+              -13.084797859191895
+            ]
+          ],
+          "elevation_m": 0.7026852965354919,
+          "approach_heading_rad": 0.09328561257319098,
+          "source": "The overhead heads show green on the through approach and as ego crosses the transverse marking.",
+          "signals": [
+            {
+              "start_us": 5821000506,
+              "end_us": 5828761521,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

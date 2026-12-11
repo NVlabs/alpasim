@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-f0674f19-6030-4e5c-9031-cd2528c35e06@t0=AUTO": {
+      "artifact_id": "8a76f19b-d886-4223-86a6-5d2e40fc07da",
+      "controls": [
+        {
+          "id": "18102896-18035396",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              12.470380783081055,
+              -0.11925963312387466
+            ],
+            [
+              11.146318435668945,
+              -3.375533103942871
+            ]
+          ],
+          "elevation_m": 0.12134594842791557,
+          "approach_heading_rad": -0.38619927320044245,
+          "source": "The marked left-turn head shows red, red and yellow together during preparation, then a green left arrow.",
+          "signals": [
+            {
+              "start_us": 7522981000,
+              "end_us": 7528840683,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "left"
+            },
+            {
+              "start_us": 7528840683,
+              "end_us": 7529840682,
+              "state": "red_yellow",
+              "confidence": 1.0,
+              "arrow": "left"
+            },
+            {
+              "start_us": 7529840682,
+              "end_us": 7534440684,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

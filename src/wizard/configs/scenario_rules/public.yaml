@@ -1,0 +1,3 @@
+# @package wizard
+scenario_rule_sources:
+  - "${repo-relative:'data/scenario_rules/annotations'}"

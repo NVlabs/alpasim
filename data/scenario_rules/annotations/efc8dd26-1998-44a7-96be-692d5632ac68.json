@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-032b6f21-6799-4ad8-8712-0405f087ac4a@t0=AUTO": {
+      "artifact_id": "efc8dd26-1998-44a7-96be-692d5632ac68",
+      "controls": [
+        {
+          "id": "xodr-stopline-772-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              118.78203250432387,
+              1.8708989209691762
+            ],
+            [
+              118.687598272237,
+              -1.30844259218268
+            ]
+          ],
+          "elevation_m": 0.44685944126793853,
+          "approach_heading_rad": -0.02969371969294592,
+          "source": "Original front-wide and telephoto source review. Three linked target heads display green on the recorded through approach beside the marked left-turn lane. The reconstructed bar lies at the near edge of the crossing.",
+          "signals": [
+            {
+              "start_us": 1976527297694,
+              "end_us": 1976531697681,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

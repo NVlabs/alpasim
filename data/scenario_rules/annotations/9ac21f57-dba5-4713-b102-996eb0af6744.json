@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-a6ddac95-b22a-40d9-b4b8-c62a17563114@t0=AUTO": {
+      "artifact_id": "9ac21f57-dba5-4713-b102-996eb0af6744",
+      "controls": [
+        {
+          "id": "61191430-61336480",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              129.87229919433594,
+              15.961832046508789
+            ],
+            [
+              130.34609985351562,
+              12.457189559936523
+            ]
+          ],
+          "elevation_m": -0.5503122210502625,
+          "approach_heading_rad": 0.13437757580073287,
+          "source": "The three heads show red and then switch to green together. A second warm spot on one housing is distinguishable from the red lenses on the others.",
+          "signals": [
+            {
+              "start_us": 11113824000,
+              "end_us": 11119553912,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 11119553912,
+              "end_us": 11133820561,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

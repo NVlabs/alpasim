@@ -24,7 +24,7 @@ TILTED_ROTATIONS = np.stack(
         for step in range(2)
     ]
 )
-CANDIDATE_POSITIONS = np.array(
+PLAN_POSITIONS = np.array(
     [
         [[1.0, 0.0, 0.1], [2.0, 0.0, 0.2]],
         [[1.0, 0.5, -0.1], [2.0, 1.0, -0.2]],
@@ -34,8 +34,8 @@ CANDIDATE_POSITIONS = np.array(
 
 def _prediction() -> ModelPrediction:
     return ModelPrediction(
-        candidate_positions=CANDIDATE_POSITIONS,
-        candidate_rotations=np.stack([TILTED_ROTATIONS, TILTED_ROTATIONS]),
+        plan_positions=PLAN_POSITIONS,
+        plan_rotations=np.stack([TILTED_ROTATIONS, TILTED_ROTATIONS]),
         selected_index=1,
     )
 
@@ -68,20 +68,20 @@ def test_driven_trajectory_keeps_position_and_rotation_in_all_three_axes() -> No
         1_200_000,
     ]
     np.testing.assert_allclose(
-        _positions(trajectory)[1:], CANDIDATE_POSITIONS[1] + CURRENT_POSITION, atol=1e-6
+        _positions(trajectory)[1:], PLAN_POSITIONS[1] + CURRENT_POSITION, atol=1e-6
     )
     np.testing.assert_allclose(_rotations(trajectory)[1:], TILTED_ROTATIONS, atol=1e-6)
 
 
-def test_every_sampled_candidate_is_reported() -> None:
+def test_every_sampled_plan_is_reported() -> None:
     sampled = _service()._sampled_alpasim_trajectories(
         _prediction(), CURRENT_POSE, 1_000_000
     )
 
-    assert len(sampled) == len(CANDIDATE_POSITIONS)
-    for candidate, trajectory in zip(CANDIDATE_POSITIONS, sampled, strict=True):
+    assert len(sampled) == len(PLAN_POSITIONS)
+    for plan, trajectory in zip(PLAN_POSITIONS, sampled, strict=True):
         np.testing.assert_allclose(
-            _positions(trajectory)[1:], candidate + CURRENT_POSITION, atol=1e-6
+            _positions(trajectory)[1:], plan + CURRENT_POSITION, atol=1e-6
         )
 
 
@@ -108,7 +108,7 @@ def test_model_t0_pose_and_timestamps_override_newer_request_snapshot() -> None:
     np.testing.assert_allclose(_positions(trajectory)[0], model_position, atol=1e-6)
     np.testing.assert_allclose(
         _positions(trajectory)[1:],
-        CANDIDATE_POSITIONS[1] + model_position,
+        PLAN_POSITIONS[1] + model_position,
         atol=1e-6,
     )
     np.testing.assert_allclose(_rotations(trajectory)[1:], TILTED_ROTATIONS, atol=1e-6)
@@ -119,11 +119,9 @@ def test_model_t0_pose_and_timestamps_override_newer_request_snapshot() -> None:
         1_200_000,
     )
     assert all(
-        [pose.timestamp_us for pose in candidate.poses]
+        [pose.timestamp_us for pose in plan.poses]
         == [model_t0_us, *waypoint_timestamps_us]
-        for candidate in sampled
+        for plan in sampled
     )
-    for candidate in sampled:
-        np.testing.assert_allclose(
-            _rotations(candidate)[1:], TILTED_ROTATIONS, atol=1e-6
-        )
+    for plan in sampled:
+        np.testing.assert_allclose(_rotations(plan)[1:], TILTED_ROTATIONS, atol=1e-6)

@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-a2c5ae46-0d99-4b7f-b1f2-e7443fd457e2@t0=AUTO": {
+      "artifact_id": "53a7d12f-f4b5-47f0-964f-2b48cb78ce78",
+      "controls": [
+        {
+          "id": "xodr-stopline-1053-lane--2",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              61.689680171388844,
+              -2.0577677910958956
+            ],
+            [
+              61.55115490218276,
+              1.5105475332523406
+            ]
+          ],
+          "elevation_m": -0.05739519133808724,
+          "approach_heading_rad": 0.03880143167997241,
+          "source": "Original front-wide and telephoto source review. The three heads referenced by the native connecting road face the recorded through lane beside the median and show clear lower green lamps; its gold bar aligns with the painted transverse stripe.",
+          "signals": [
+            {
+              "start_us": 2189115210061,
+              "end_us": 2189118010041,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

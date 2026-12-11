@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-032b6f21-6799-4ad8-8712-0405f087ac4a@t0=AUTO": {
+      "artifact_id": "93f72d53-50b3-4b50-99cc-2d665b9a3ea4",
+      "controls": [
+        {
+          "id": "72006231-72073374",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              118.76911163330078,
+              1.8446145057678223
+            ],
+            [
+              118.68829345703125,
+              -1.3364678621292114
+            ]
+          ],
+          "elevation_m": 0.444359615445137,
+          "approach_heading_rad": -0.025400409482866485,
+          "source": "The matched through heads turn from green to yellow at frame 313 (10.43 s). The middle yellow lamp remains visible through frame 375 as the vehicle clears the intersection.",
+          "signals": [
+            {
+              "start_us": 1976525101154,
+              "end_us": 1976535564365,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 1976535564365,
+              "end_us": 1976537664343,
+              "state": "yellow",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

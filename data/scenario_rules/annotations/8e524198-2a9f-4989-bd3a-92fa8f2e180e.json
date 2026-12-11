@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-6140cba2-0f88-4cf8-b58e-7d481f33ad27@t0=AUTO": {
+      "artifact_id": "8e524198-2a9f-4989-bd3a-92fa8f2e180e",
+      "controls": [
+        {
+          "id": "50833372-68915828",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              205.7388458251953,
+              0.4351766109466553
+            ],
+            [
+              205.82330322265625,
+              -2.8698573112487793
+            ]
+          ],
+          "elevation_m": 0.6005948483943939,
+          "approach_heading_rad": 0.02554860937874129,
+          "source": "The three heads facing the recorded lane beside the median show green until they pass from view.",
+          "signals": [
+            {
+              "start_us": 20042624000,
+              "end_us": 20054211538,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

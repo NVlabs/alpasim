@@ -1134,9 +1134,7 @@ class EgoDriverService(EgodriverServiceServicer):
             step_us = int(1_000_000 / self._model.output_frequency_hz)
             waypoint_timestamps_us = (
                 model_t0_us
-                + np.arange(
-                    1, prediction.candidate_positions.shape[1] + 1, dtype=np.uint64
-                )
+                + np.arange(1, prediction.plan_positions.shape[1] + 1, dtype=np.uint64)
                 * step_us
             )
             return (
@@ -1165,7 +1163,7 @@ class EgoDriverService(EgodriverServiceServicer):
         current_pose: PoseAtTime,
         time_now_us: int,
     ) -> list[Trajectory]:
-        """Convert every sampled candidate of a prediction to Alpasim trajectories.
+        """Convert every sampled plan of a prediction to Alpasim trajectories.
 
         Reported alongside the driven trajectory so that scorers can measure the
         spread of the samples the model drew, e.g. minADE.
@@ -1182,8 +1180,8 @@ class EgoDriverService(EgodriverServiceServicer):
                 waypoint_timestamps_us,
             )
             for positions, rotations in zip(
-                prediction.candidate_positions,
-                prediction.candidate_rotations,
+                prediction.plan_positions,
+                prediction.plan_rotations,
                 strict=True,
             )
         ]

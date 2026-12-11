@@ -8,9 +8,15 @@ from __future__ import annotations
 import logging
 from asyncio import Lock
 from collections.abc import Mapping
-from typing import Any, Dict, Type, cast
+from functools import cache, partial
+from ipaddress import ip_address
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, Type, cast
+from urllib.parse import urlsplit
+from uuid import UUID
 
-from alpasim_grpc.v0.common_pb2 import Empty
+from alpasim_grpc.v0.common_pb2 import CameraBufferLease, Empty
+from alpasim_grpc.v0.egodriver_pb2 import CameraBufferGrant, CameraBufferRequest
 from alpasim_grpc.v0.logging_pb2 import LogEntry
 from alpasim_grpc.v0.sensorsim_pb2 import (
     AggregatedRenderRequest,
@@ -18,10 +24,12 @@ from alpasim_grpc.v0.sensorsim_pb2 import (
     AvailableCamerasRequest,
     AvailableCamerasReturn,
     AvailableEgoMasksReturn,
+    BatchCameraRenderRequest,
     BatchRGBRenderRequest,
-    BatchRGBRenderRequestItem,
     BatchRGBRenderReturn,
     BatchRGBRenderReturnItem,
+    CameraRenderProduct,
+    CameraRenderRequest,
     DynamicObject,
     EgoMaskId,
     ImageFormat,
@@ -39,6 +47,11 @@ from alpasim_runtime.telemetry.rpc_wrapper import profiled_rpc_call
 from alpasim_runtime.types import Clock, RuntimeCamera
 from alpasim_utils.geometry import Pose, Trajectory, pose_to_grpc
 from alpasim_utils.types import ImageWithMetadata
+
+if TYPE_CHECKING:
+    from alpasim_runtime.services.driver_service import DriverService
+
+import grpc
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +72,53 @@ SENSORSIM_TRANSIENT_ERROR_DETAILS = (
 SENSORSIM_RPC_TIMEOUT_S = 300.0
 
 
+@cache
+def _local_boot_id() -> UUID:
+    return UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip())
+
+
+def _validate_raw_placement(
+    address: str, placement: CameraBufferGrant.Placement
+) -> None:
+    renderer = placement.renderer
+    driver = placement.driver
+    if (
+        address != placement.renderer_address
+        or renderer.linux_boot_id != driver.linux_boot_id
+        or renderer.cuda_device_uuid != driver.cuda_device_uuid
+        or len(renderer.cuda_device_uuid) != 16
+        or not any(renderer.cuda_device_uuid)
+    ):
+        raise ValueError(
+            "RAW CUDA IPC requires the selected renderer and driver to share a host and GPU"
+        )
+    try:
+        boot_id = UUID(renderer.linux_boot_id)
+    except ValueError as exc:
+        raise ValueError("RAW CUDA IPC requires a valid Linux boot ID") from exc
+    if not boot_id.int:
+        raise ValueError("RAW CUDA IPC requires a valid Linux boot ID")
+
+    # A loopback address selects a host relative to the caller.
+    target = urlsplit(f"//{address}")
+    host = target.hostname
+    if (
+        not host
+        or not target.port
+        or target.path
+        or target.query
+        or target.fragment
+        or target.username is not None
+    ):
+        raise ValueError("RAW CUDA IPC requires a direct renderer host and port")
+    try:
+        loopback = ip_address(host).is_loopback
+    except ValueError:
+        loopback = host.rstrip(".") == "localhost"
+    if loopback and boot_id != _local_boot_id():
+        raise ValueError("RAW CUDA IPC loopback renderer is on a different host")
+
+
 class SensorsimService(ServiceBase[SensorsimServiceStub]):
     """
     Sensorsim service implementation that handles both real and skip modes.
@@ -72,15 +132,31 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
         skip: bool,
         camera_catalog: CameraCatalog,
         artifact_paths: Mapping[str, str] | None = None,
+        *,
+        image_transport: DriverService | None = None,
     ):
         super().__init__(address, skip, artifact_paths)
         self._available_ego_masks: AvailableEgoMasksReturn | None = None
         self._available_ego_masks_lock = Lock()
         self._camera_catalog = camera_catalog
+        self._image_transport = image_transport
+        self._raw_render_lock = Lock()
+        self._raw_pool: tuple[str, int] | None = None
+        self._held_buffers: dict[int, int] = {}
+        self._render_id = 0
+        if image_transport is not None and (
+            skip or not image_transport.image_transport_profile
+        ):
+            raise ValueError("Reference images require an admitted active driver")
         self._available_cameras: Dict[
             str, list[AvailableCamerasReturn.AvailableCamera]
         ] = {}
         self._available_cameras_locks: Dict[str, Lock] = {}
+
+    async def _cleanup_session(self, session_info: SessionInfo) -> None:
+        self._raw_pool = None
+        self._held_buffers.clear()
+        self._render_id = 0
 
     @property
     def stub_class(self) -> Type[SensorsimServiceStub]:
@@ -284,8 +360,10 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
         clip_id: str,
         image_format: ImageFormat,
         ego_mask_id: str | None = None,
-    ) -> RGBRenderRequest:
-        """Construct an RGBRenderRequest for a single camera trigger.
+        *,
+        raw: bool = False,
+    ) -> RGBRenderRequest | CameraRenderRequest:
+        """Construct the render request for a single camera trigger.
 
         Interpolates ego and traffic poses at the trigger's time range,
         resolves the camera definition from the catalog, and assembles the
@@ -299,6 +377,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             clip_id: Clip ID for camera-definition lookup.
             image_format: Desired output image format.
             ego_mask_id: Optional ego mask identifier to include in the render.
+            raw: Use the NRE camera-product wire contract for RAW IPC.
         """
         start_us = trigger.time_range_us.start
         end_us = trigger.time_range_us.stop
@@ -342,7 +421,8 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             delta=definition.rig_to_camera,
         )
 
-        return RGBRenderRequest(
+        request_type = CameraRenderRequest if raw else RGBRenderRequest
+        return request_type(
             # SensorSim's wire schema names the clip ID scene_id.
             scene_id=clip_id,
             resolution_h=camera.render_resolution_hw[0],
@@ -360,7 +440,7 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
 
     @staticmethod
     def _validate_rgb_metadata_matches_trigger(
-        request: RGBRenderRequest,
+        request: RGBRenderRequest | CameraRenderRequest,
         camera: RuntimeCamera,
         trigger: Clock.Trigger,
     ) -> None:
@@ -446,7 +526,8 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
     ) -> (list[ImageWithMetadata], bytes | None):
         """
         Render multiple RGB images from the given scene and trajectories in a
-        single ``batch_render_rgb`` RPC (NRE's batched contract).
+        single RPC. RAW IPC uses ``batch_render_camera``; inline images use
+        ``batch_render_rgb``.
 
         Returns a tuple of (list[ImageWithMetadata], driver_data). NRE's
         ``BatchRGBRenderReturn`` carries no renderer->driver payload, so the
@@ -475,7 +556,8 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
         # camera_name -> trigger, to rebuild image metadata from the response
         # (NRE's RGBRenderReturn carries only image_bytes, no timestamps).
         triggers_by_camera: dict[str, Clock.Trigger] = {}
-        request = BatchRGBRenderRequest()
+        raw = self._image_transport is not None
+        request = BatchCameraRenderRequest() if raw else BatchRGBRenderRequest()
 
         for camera, trigger in camera_triggers:
             ego_mask_id = self.determine_ego_mask_id(
@@ -493,13 +575,29 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
                 clip_id,
                 image_format,
                 ego_mask_id,
+                raw=raw,
             )
-            request.items.append(
-                BatchRGBRenderRequestItem(
-                    camera_name=camera.logical_id, request=rgb_request
+            if raw:
+                self._validate_rgb_metadata_matches_trigger(
+                    rgb_request, camera, trigger
                 )
-            )
+            request.items.add(camera_name=camera.logical_id, request=rgb_request)
             triggers_by_camera[camera.logical_id] = trigger
+
+        if isinstance(request, BatchCameraRenderRequest):
+            leases = await self._render_raw(request, session_info, clip_id=clip_id)
+            return [
+                ImageWithMetadata(
+                    start_timestamp_us=trigger.time_range_us.start,
+                    end_timestamp_us=trigger.time_range_us.stop,
+                    image_bytes=b"",
+                    camera_logical_id=camera.logical_id,
+                    image_reference=lease,
+                )
+                for (camera, trigger), lease in zip(
+                    camera_triggers, leases, strict=True
+                )
+            ], None
 
         await session_info.broadcaster.broadcast(LogEntry(batch_render_request=request))
 
@@ -531,6 +629,8 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
         Returns a tuple containing a list of ImageWithMetadata containing the rendered images
         and optional driver data bytes (forwarded without processing to the driver).
         """
+        if self._image_transport is not None:
+            raise ValueError("RAW CUDA IPC requires NONE or BATCH_RENDER_RGB")
         session_info = self._require_session_info()
         cfg = cast(RendererSessionConfig, session_info.session_config)
         available_ego_masks = await self.get_available_ego_masks()
@@ -639,10 +739,23 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             clip_id,
             image_format,
             ego_mask_id,
+            raw=self._image_transport is not None,
         )
 
-        await session_info.broadcaster.broadcast(LogEntry(render_request=request))
+        if isinstance(request, CameraRenderRequest):
+            self._validate_rgb_metadata_matches_trigger(request, camera, trigger)
+            (reference,) = await self._render_raw(
+                request, session_info, clip_id=clip_id, camera_id=camera.logical_id
+            )
+            return ImageWithMetadata(
+                start_timestamp_us=trigger.time_range_us.start,
+                end_timestamp_us=trigger.time_range_us.stop,
+                image_bytes=b"",
+                camera_logical_id=camera.logical_id,
+                image_reference=reference,
+            )
 
+        await session_info.broadcaster.broadcast(LogEntry(render_request=request))
         response: RGBRenderReturn = await self._sensorsim_rpc(
             "render_rgb",
             self.stub.render_rgb,
@@ -661,6 +774,158 @@ class SensorsimService(ServiceBase[SensorsimServiceStub]):
             image_bytes=response.image_bytes,
             camera_logical_id=camera.logical_id,
         )
+
+    async def _render_raw(
+        self,
+        request: CameraRenderRequest | BatchCameraRenderRequest,
+        session: SessionInfo,
+        *,
+        clip_id: str,
+        camera_id: str | None = None,
+    ) -> list[CameraBufferLease]:
+        driver = self._image_transport
+        assert driver is not None
+        if isinstance(request, BatchCameraRenderRequest):
+            views = [(item.camera_name, item.request) for item in request.items]
+        else:
+            assert camera_id is not None
+            views = [(camera_id, request)]
+        names = [name for name, _ in views]
+        if not names or len(set(names)) != len(names):
+            raise ValueError("RAW exposure requires unique camera names")
+        scene_metadata = self._scene_metadata(clip_id)
+
+        async with self._raw_render_lock:
+            with driver.camera_buffer_operation():
+                admission = CameraBufferRequest(
+                    session_uuid=session.uuid, renderer_address=self.address
+                )
+                for name, view in views:
+                    self._render_id += 1
+                    admission.views.add(
+                        camera_id=name,
+                        render_id=self._render_id,
+                        frame_start_us=view.frame_start_us,
+                        frame_end_us=view.frame_end_us,
+                        width=view.resolution_w,
+                        height=view.resolution_h,
+                    )
+                grant = await driver.prepare_camera_buffers(admission)
+                _validate_raw_placement(self.address, grant.placement)
+                pool = (grant.ipc_session_id, grant.buffer_count)
+                if not all(pool) or (
+                    self._raw_pool is not None and self._raw_pool != pool
+                ):
+                    raise ValueError("Invalid or changed camera buffer pool")
+                self._raw_pool = pool
+                if len(grant.releases) > len(views):
+                    raise ValueError(
+                        "Too many camera buffer releases for this exposure"
+                    )
+                for (_, view), release in zip(views, grant.releases):
+                    if (
+                        release.ipc_session_id != grant.ipc_session_id
+                        or self._held_buffers.get(release.buffer_id)
+                        != release.render_id
+                    ):
+                        raise ValueError(
+                            "Driver released a foreign or stale camera buffer"
+                        )
+                    del self._held_buffers[release.buffer_id]
+                    view.released_buffer_id = release.buffer_id
+                if len(self._held_buffers) + len(views) > grant.buffer_count:
+                    raise ValueError("Driver granted a full camera buffer pool")
+                for _, view in views:
+                    view.image_format = ImageFormat.RGB_UINT8_PLANAR
+                    view.use_cuda_ipc = True
+                    view.render_products[:] = [
+                        CameraRenderProduct.CAMERA_RENDER_PRODUCT_COLOR
+                    ]
+                    view.ipc_session_id = grant.ipc_session_id
+
+                if isinstance(request, BatchCameraRenderRequest):
+                    method = "batch_render_camera"
+                    render = self.stub.batch_render_camera
+                    entry = LogEntry(batch_camera_render_request=request)
+                else:
+                    method = "render_camera"
+                    render = self.stub.render_camera
+                    entry = LogEntry(camera_render_request=request)
+                await session.broadcaster.broadcast(entry)
+                invoke = partial(
+                    profiled_rpc_call,
+                    method,
+                    "sensorsim",
+                    render,
+                    request,
+                    metadata=scene_metadata,
+                    timeout=SENSORSIM_RPC_TIMEOUT_S,
+                    wait_for_ready=True,
+                )
+                try:
+                    reply = await invoke()
+                except grpc.aio.AioRpcError as exc:
+                    details = exc.details() or ""
+                    # The server rejected this before entering the backend. A
+                    # batch rolls back its unpublished reservations, but any
+                    # releases in the original request may have been applied.
+                    if (
+                        grant.releases
+                        or exc.code() != grpc.StatusCode.DEADLINE_EXCEEDED
+                        or not details.startswith("Backend wait aborted: cache_key=")
+                        or not details.endswith(" reason=SERVER_TIMEOUT")
+                    ):
+                        raise
+                    logger.info(
+                        "Retrying RAW %s after NRE backend wait: %s", method, details
+                    )
+                    reply = await invoke()
+
+                if isinstance(request, BatchCameraRenderRequest):
+                    by_name = {
+                        item.camera_name: item.result
+                        for item in reply.items
+                        if item.success
+                    }
+                    if len(reply.items) != len(names) or by_name.keys() != set(names):
+                        raise ValueError(
+                            "Incomplete or invalid RAW batch_render_camera response"
+                        )
+                    results = [by_name[name] for name in names]
+                else:
+                    results = [reply]
+
+                leases = []
+                for view_info, result in zip(admission.views, results, strict=True):
+                    outputs = result.camera_render_outputs
+                    if len(outputs) != 1:
+                        raise ValueError(
+                            "RAW render must return exactly one camera output"
+                        )
+                    output = outputs[0]
+                    slot = output.buffer_id
+                    if (
+                        output.render_product
+                        != CameraRenderProduct.CAMERA_RENDER_PRODUCT_COLOR
+                        or output.format != "rgb_uint8_planar"
+                        or output.image_bytes
+                        or output.image_width != view_info.width
+                        or output.image_height != view_info.height
+                        or slot >= grant.buffer_count
+                        or slot in self._held_buffers
+                    ):
+                        raise ValueError(
+                            "Renderer returned an invalid or still-held camera buffer"
+                        )
+                    self._held_buffers[slot] = view_info.render_id
+                    leases.append(
+                        CameraBufferLease(
+                            ipc_session_id=grant.ipc_session_id,
+                            buffer_id=slot,
+                            render_id=view_info.render_id,
+                        )
+                    )
+                return leases
 
     # -- Renderer session lifecycle hooks --------------------------------------
 

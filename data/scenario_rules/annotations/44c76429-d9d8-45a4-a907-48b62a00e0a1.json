@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-a0c831e6-5275-4a8a-bd67-9e0d59de52e8@t0=AUTO": {
+      "artifact_id": "44c76429-d9d8-45a4-a907-48b62a00e0a1",
+      "controls": [
+        {
+          "id": "31018464-31327119",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              278.24298095703125,
+              4.332908630371094
+            ],
+            [
+              278.8645324707031,
+              0.7119348645210266
+            ]
+          ],
+          "elevation_m": -1.4873308539390564,
+          "approach_heading_rad": 0.16999642239120485,
+          "source": "The telephoto camera resolves green from the opening through the final approach to the through-lane wait line.",
+          "signals": [
+            {
+              "start_us": 18271000690,
+              "end_us": 18290988254,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

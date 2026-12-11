@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-4cfd325d-76ec-4ee4-abb3-d7b174ea67dc@t0=AUTO": {
+      "artifact_id": "8fd856b4-6853-48ac-9df7-6739b3cd5ed2",
+      "controls": [
+        {
+          "id": "58138890-58271823",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              173.66552734375,
+              1.1292970180511475
+            ],
+            [
+              173.6572723388672,
+              -1.7785475254058838
+            ]
+          ],
+          "elevation_m": 0.3798128217458725,
+          "approach_heading_rad": -0.002838866584264474,
+          "source": "The forward-facing through heads show green, then yellow at 6.77 s, then red at 11.27 s. Red persists as ego waits at the crosswalk through the end of the clip.",
+          "signals": [
+            {
+              "start_us": 16395696000,
+              "end_us": 16402463150,
+              "state": "green",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 16402463150,
+              "end_us": 16406963154,
+              "state": "yellow",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 16406963154,
+              "end_us": 16415696001,
+              "state": "red",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

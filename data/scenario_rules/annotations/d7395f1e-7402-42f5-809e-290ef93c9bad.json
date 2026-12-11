@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-951ce3ff-104a-40de-9669-3a553409a25f@t0=AUTO": {
+      "artifact_id": "d7395f1e-7402-42f5-809e-290ef93c9bad",
+      "controls": [
+        {
+          "id": "73032550-214896421",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              6.786736488342285,
+              1.8357938528060913
+            ],
+            [
+              7.174416542053223,
+              -1.5792686939239502
+            ]
+          ],
+          "elevation_m": -0.1819847822189331,
+          "approach_heading_rad": 0.11303672246676788,
+          "source": "Three governing heads change together from red to green over the downtown approach.",
+          "signals": [
+            {
+              "start_us": 10200743730,
+              "end_us": 10204577088,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 10204577088,
+              "end_us": 10213476913,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

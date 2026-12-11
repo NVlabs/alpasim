@@ -222,24 +222,32 @@ def load_online_map(cfg: OnlineMapConfig, metadata, required: bool) -> OnlineMap
     if not metadata.scene.source.HasField("clip"):
         raise ValueError("Online map evaluation requires a clip artifact")
     clip = metadata.scene.source.clip
-    artifact_uuid = clip.usdz_uuid
+    path = find_online_map(cfg.directory, clip.clip_id, clip.usdz_uuid)
+    if path is None:
+        if not required:
+            return None
+        raise FileNotFoundError(
+            f"No online map for {_scene_id(clip.clip_id)}/{clip.usdz_uuid} "
+            f"under {cfg.directory}"
+        )
+    return OnlineMap.load(path, clip.usdz_uuid, _scene_id(clip.clip_id))
+
+
+def _scene_id(clip_id: str) -> str:
+    return clip_id if clip_id.startswith("clipgt-") else f"clipgt-{clip_id}"
+
+
+def find_online_map(directory: str, clip_id: str, artifact_uuid: str) -> Path | None:
+    """Return the sidecar file of an exact clip artifact under `directory`, or None."""
     if not artifact_uuid or Path(artifact_uuid).name != artifact_uuid:
         raise ValueError("Online map evaluation requires an artifact UUID")
-    scene_id = (
-        clip.clip_id if clip.clip_id.startswith("clipgt-") else f"clipgt-{clip.clip_id}"
-    )
+    scene_id = _scene_id(clip_id)
     if Path(scene_id).name != scene_id:
         raise ValueError("Online map evaluation requires a safe scene ID")
     filename = f"{artifact_uuid}.online_map.json.gz"
-    root = Path(cfg.directory)
+    root = Path(directory)
     # Flat extraction outputs and per-scene datasets share exact artifact identity.
     paths = [p for p in (root / filename, root / scene_id / filename) if p.is_file()]
     if len(paths) > 1:
         raise ValueError(f"Ambiguous online map locations for {artifact_uuid}: {paths}")
-    if not paths:
-        if not required:
-            return None
-        raise FileNotFoundError(
-            f"No online map for {scene_id}/{artifact_uuid} under {root}"
-        )
-    return OnlineMap.load(paths[0], artifact_uuid, scene_id)
+    return paths[0] if paths else None

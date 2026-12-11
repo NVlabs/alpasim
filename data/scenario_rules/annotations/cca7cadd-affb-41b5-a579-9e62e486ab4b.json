@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-225eb8de-bf61-4fa9-b4b1-1f749cf8b57f@t0=AUTO": {
+      "artifact_id": "cca7cadd-affb-41b5-a579-9e62e486ab4b",
+      "controls": [
+        {
+          "id": "16469484-34200367",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              136.41664123535156,
+              6.3775434494018555
+            ],
+            [
+              136.7766571044922,
+              3.3067851066589355
+            ]
+          ],
+          "elevation_m": 0.030278272926807404,
+          "approach_heading_rad": 0.11670727564711254,
+          "source": "The linked heads show green through the approach beside the median and until the vehicle passes.",
+          "signals": [
+            {
+              "start_us": 1654303000,
+              "end_us": 1663981174,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

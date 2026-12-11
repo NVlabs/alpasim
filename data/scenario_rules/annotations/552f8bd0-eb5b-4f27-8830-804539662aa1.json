@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-62cfe9d3-df92-4395-9faf-897ee20ef839@t0=AUTO": {
+      "artifact_id": "552f8bd0-eb5b-4f27-8830-804539662aa1",
+      "controls": [
+        {
+          "id": "18102896-18035396",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              125.56047058105469,
+              10.833467483520508
+            ],
+            [
+              122.29772186279297,
+              9.526838302612305
+            ]
+          ],
+          "elevation_m": -7.012513637542725,
+          "approach_heading_rad": -1.1898858461895332,
+          "source": "The left-turn head is initially occluded. Its red left arrow becomes visible as the lead vehicle clears and stays red through the final frame.",
+          "signals": [
+            {
+              "start_us": 10915095077,
+              "end_us": 10925895066,
+              "state": "red",
+              "confidence": 1.0,
+              "arrow": "left"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

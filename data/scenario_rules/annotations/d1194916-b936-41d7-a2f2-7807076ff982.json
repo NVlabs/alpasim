@@ -1,0 +1,178 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-2da7fb57-852c-43dd-b3fa-f64b88d49fe4@t0=AUTO": {
+      "artifact_id": "d1194916-b936-41d7-a2f2-7807076ff982",
+      "controls": [
+        {
+          "id": "174453115-11804774",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              24.58753204345703,
+              2.575636148452759
+            ],
+            [
+              24.670719146728516,
+              -0.7770372033119202
+            ]
+          ],
+          "elevation_m": -0.13372034579515457,
+          "approach_heading_rad": 0.0248070806905086,
+          "source": "The three forward through heads at the coned approach initially show red. The first clear green exposure is frame 77, and they stay green as ego proceeds. Review continues the last visible green after the heads leave view.",
+          "signals": [
+            {
+              "start_us": 3373206320247,
+              "end_us": 3373208904135,
+              "state": "red",
+              "confidence": 1.0
+            },
+            {
+              "start_us": 3373208904135,
+              "end_us": 3373226320248,
+              "state": "green",
+              "confidence": 1.0
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase transitions use the original front-wide shutter-end timestamps for the pinned ClipGT rig and camera."
+          }
+        }
+      ],
+      "regions": [
+        {
+          "id": "coned-off-approach",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              3.7126,
+              -3.0694
+            ],
+            [
+              6.4743,
+              -3.051
+            ],
+            [
+              8.9691,
+              -3.0067
+            ],
+            [
+              11.8454,
+              -3.084
+            ],
+            [
+              15.2583,
+              -3.2692
+            ],
+            [
+              17.1705,
+              -3.3137
+            ],
+            [
+              19.4152,
+              -3.3063
+            ],
+            [
+              22.6636,
+              -3.3912
+            ],
+            [
+              25.841,
+              -3.4446
+            ],
+            [
+              30.157,
+              -3.5115
+            ],
+            [
+              30.1589,
+              -3.8415
+            ],
+            [
+              25.8439,
+              -3.9346
+            ],
+            [
+              22.6685,
+              -4.2112
+            ],
+            [
+              19.4289,
+              -5.6062
+            ],
+            [
+              17.1896,
+              -6.5137
+            ],
+            [
+              15.278,
+              -6.5691
+            ],
+            [
+              11.8619,
+              -5.859
+            ],
+            [
+              8.9825,
+              -5.2567
+            ],
+            [
+              6.485,
+              -4.851
+            ],
+            [
+              3.72,
+              -4.3193
+            ]
+          ],
+          "start_us": 3373206504132,
+          "end_us": 3373221504123,
+          "elevation_m": 0.01082591240600957,
+          "source": "Visible temporary posts and detour barricade; keep out of the protected curb-side approach."
+        },
+        {
+          "id": "2da7fb57-corner-excavation",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              29.0,
+              -8.0
+            ],
+            [
+              28.8,
+              -4.3
+            ],
+            [
+              29.1543,
+              -3.2291
+            ],
+            [
+              29.3142,
+              -3.2245
+            ],
+            [
+              31.9576,
+              -3.5382
+            ],
+            [
+              34.3609,
+              -6.5898
+            ],
+            [
+              34.3705,
+              -6.7494
+            ],
+            [
+              31.0,
+              -8.0
+            ]
+          ],
+          "start_us": 3373206504135,
+          "end_us": 3373226270792,
+          "elevation_m": -0.0098,
+          "source": "The delineator row reaches the excavated corner island. The work-side fill follows the three post feet and the exposed soil. The near-side turning lane, the cross street and the far side of the slip road stay open."
+        }
+      ]
+    }
+  }
+}

@@ -23,7 +23,7 @@ model:
   force_determinism: false
   image_decode_device: cuda
   num_trajectory_samples: 1
-  trajectory_candidate_microbatch_size: null
+  plan_microbatch_size: null
   # Lazily capture the exact expert signature. Set false to use eager expert forwards.
   diffusion_expert_cuda_graph: true
   diffusion_expert_cuda_graph_max_graphs: 1

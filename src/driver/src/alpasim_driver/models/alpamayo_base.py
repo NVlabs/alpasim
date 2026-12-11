@@ -277,7 +277,7 @@ class AlpamayoBaseModel(BaseTrajectoryModel):
                 f"2 samples to choose from, got num_traj_samples={num_traj_samples}."
             )
         # An empty or reversed distance window still yields an index, so a
-        # mistyped value would silently drive candidate 0 on every cycle.
+        # mistyped value would silently drive plan 0 on every cycle.
         if max_num_distance_points < 1:
             raise ValueError(
                 "max_num_distance_points must be at least 1, got "
@@ -307,7 +307,7 @@ class AlpamayoBaseModel(BaseTrajectoryModel):
         self._pred_num_waypoints, _ = action_space.get_action_space_dims()
 
         # Waypoints are stamped at OUTPUT_FREQUENCY_HZ, both for the trajectory
-        # handed to the controller and for the timestamps candidate selection
+        # handed to the controller and for the timestamps plan selection
         # compares against.  A checkpoint trained on a different step would be
         # read back as motion that is uniformly too fast or too slow.
         # The tolerance is loose enough to accept a step that went through
@@ -566,27 +566,27 @@ class AlpamayoBaseModel(BaseTrajectoryModel):
             with torch.autocast(str(self._device.type), dtype=self.DTYPE):
                 pred_xyz, pred_rot, extra = self._run_inference(model_inputs, nav_text)
 
-        # Sampled candidates in the rig frame at t0, shapes
+        # Sampled plans in the rig frame at t0, shapes
         # [batch=1, num_traj_sets=1, K, T, ...] -> (K, T, ...).
-        candidate_positions = pred_xyz[0, 0].float().cpu().numpy()
-        candidate_rotations = pred_rot[0, 0].float().cpu().numpy()
+        plan_positions = pred_xyz[0, 0].float().cpu().numpy()
+        plan_rotations = pred_rot[0, 0].float().cpu().numpy()
         waypoint_timestamps_us = self._waypoint_timestamps_us(
-            latest_timestamp, num_waypoints=candidate_positions.shape[1]
+            latest_timestamp, num_waypoints=plan_positions.shape[1]
         )
 
         select_ix = select_trajectory(
-            candidate_positions=candidate_positions,
-            candidate_timestamps_us=waypoint_timestamps_us,
+            plan_positions=plan_positions,
+            plan_timestamps_us=waypoint_timestamps_us,
             previous_plan_in_local=prediction_input.previous_plan,
             pose_local_to_rig_t0=pose_local_to_rig_t0,
             strategy=self._selection_strategy,
             max_num_distance_points=self._max_num_distance_points,
             skip_first_n_distance_points=self._skip_first_n_distance_points,
         )
-        selected_positions = candidate_positions[select_ix]  # (T, 3)
-        selected_rotations = candidate_rotations[select_ix]  # (T, 3, 3)
+        selected_positions = plan_positions[select_ix]  # (T, 3)
+        selected_rotations = plan_rotations[select_ix]  # (T, 3, 3)
 
-        # Log the reasoning trace of the selected candidate if available.  Text
+        # Log the reasoning trace of the selected plan if available.  Text
         # outputs have shape [batch, num_traj_sets, K] like the trajectories.
         reasoning_text = None
         if "cot" in extra:
@@ -598,8 +598,8 @@ class AlpamayoBaseModel(BaseTrajectoryModel):
             )
 
         return ModelPrediction(
-            candidate_positions=candidate_positions,
-            candidate_rotations=candidate_rotations,
+            plan_positions=plan_positions,
+            plan_rotations=plan_rotations,
             selected_index=select_ix,
             reasoning_text=reasoning_text,
             model_t0_us=latest_timestamp,

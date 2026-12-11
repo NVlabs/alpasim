@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-34a72050-661e-46b6-b3d9-1a0ce79278bf@t0=AUTO": {
+      "artifact_id": "7e3683cd-9cf7-4fa6-a557-b9d1133c71aa",
+      "controls": [
+        {
+          "id": "56315982-38767999",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              160.57241821289062,
+              1.6190903186798096
+            ],
+            [
+              161.27105712890625,
+              -1.1244118213653564
+            ]
+          ],
+          "elevation_m": -0.4223672151565552,
+          "approach_heading_rad": 0.24935240940640963,
+          "source": "The opening telephoto view shows the red and amber lenses together, then green for the marked straight movement. The roadside fixture shows a straight arrow.",
+          "signals": [
+            {
+              "start_us": 18043224000,
+              "end_us": 18043481765,
+              "state": "red_yellow",
+              "confidence": 1.0,
+              "arrow": "straight"
+            },
+            {
+              "start_us": 18043481765,
+              "end_us": 18058348439,
+              "state": "green",
+              "confidence": 1.0,
+              "arrow": "straight"
+            }
+          ],
+          "signal_clock": {
+            "shared_clock_evidence": "Phase intervals use the original front-wide shutter-end timestamps for this pinned ClipGT recording. Front-wide and available telephoto views identify the governing heads. Gaps mark phases that could not be established."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}

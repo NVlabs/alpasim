@@ -29,9 +29,10 @@ from eval.aggregation.modifiers import (
     RemoveTimestepsBeforeEvent,
     get_removed_rows,
 )
-from eval.aggregation.scene_score import score_rollout
+from eval.aggregation.scene_score import score_rollout, validate_scene_score_config
 from eval.data import AggregationType
 from eval.online_map import SelectionReason
+from eval.scenario_rules.core import STOP_SIGN_PENALTIES, TRAFFIC_LIGHT_PENALTIES
 from eval.schema import SceneScoreConfig
 
 logger = logging.getLogger(__name__)
@@ -70,12 +71,22 @@ DEFAULT_MODIFIERS = [
         name="duration_frac_20s",
         time_aggregation="last",
     ),
-    RemoveTimestepsAfterEvent(pl.col("offroad_or_collision") > 0.0),
 ]
 
 # These metrics describe the rendered rollout itself, including force-GT warmup,
 # so trajectory/event modifiers must not discard their early frames.
 FULL_ROLLOUT_METRICS = {"frame_quality_score"}
+
+
+def gt_corridor_modifiers(
+    max_dist_to_gt_trajectory: float,
+) -> list[MetricAggregationModifiers]:
+    """End each rollout's window once the ego is this far from the recorded drive."""
+    return [
+        RemoveTimestepsAfterEvent(
+            pl.col("dist_to_gt_trajectory") >= max_dist_to_gt_trajectory
+        )
+    ]
 
 
 def _add_progress_clipped_rel_metric(
@@ -286,12 +297,13 @@ def write_results_summary_json(
     output_path: str,
     failed_rollouts: list[FailedRolloutInput] | None = None,
     scene_score_config: SceneScoreConfig | None = None,
+    scenario_rules_summary: dict | None = None,
 ) -> None:
     """Write per-rollout scoring results with run-level aggregate metrics."""
     scene_score_config = scene_score_config or SceneScoreConfig()
     scene_score_enabled = scene_score_config.enabled
-    if scene_score_enabled and scene_score_config.progress_saturation_threshold <= 0.0:
-        raise ValueError("progress_saturation_threshold must be positive")
+    if scene_score_enabled:
+        validate_scene_score_config(scene_score_config)
 
     metadata_columns = {"trajectory_uid", "rollout_uid"}
     rollout_rows = []
@@ -326,6 +338,18 @@ def write_results_summary_json(
                         "progress_clipped_rel": row.get("progress_clipped_rel"),
                         "progress_rel": row.get("progress_rel"),
                         "progress_score": score_result.progress_score,
+                        "scenario_rules_stop_sign_penalty": row.get(
+                            "scenario_rules_stop_sign_penalty"
+                        ),
+                        "scenario_rules_traffic_light_penalty": row.get(
+                            "scenario_rules_traffic_light_penalty"
+                        ),
+                        "scenario_rules_entry_prohibition_violation": row.get(
+                            "scenario_rules_entry_prohibition_violation"
+                        ),
+                        "scenario_rules_keep_out_overlap_m2": row.get(
+                            "scenario_rules_keep_out_overlap_m2"
+                        ),
                         "collision_at_fault": row.get("collision_at_fault"),
                         "offroad": row.get("offroad"),
                         "dist_to_gt_trajectory": row.get("dist_to_gt_trajectory"),
@@ -362,6 +386,8 @@ def write_results_summary_json(
         "rollouts": rollout_rows,
         "metrics_results": df_wide_avg_t_clip_rollout.to_dicts(),
     }
+    if scenario_rules_summary is not None:
+        payload["scenario_rules"] = scenario_rules_summary
     if scene_score_enabled:
         payload["score_criteria"] = {
             "progress_score": (
@@ -379,6 +405,25 @@ def write_results_summary_json(
                 "recording does not)"
             ),
         }
+        rules_enabled = (
+            scenario_rules_summary["enabled"]
+            if scenario_rules_summary is not None
+            else any(
+                name.startswith("scenario_rules_") for name in df_wide_avg_t.columns
+            )
+        )
+        if rules_enabled:
+            payload["score_criteria"].update(
+                {
+                    "score": (
+                        "0 on failure, otherwise progress_score * "
+                        "(1 - max(scenario_rules_stop_sign_penalty, scenario_rules_traffic_light_penalty)). "
+                        "An unevaluated penalty counts as 0."
+                    ),
+                    "scenario_rules_entry_prohibition_violation": "== 0 when a timed entry prohibition is evaluated",
+                    "scenario_rules_keep_out_overlap_m2": "== 0 m² at every evaluated keep-out sample",
+                }
+            )
     output_file = os.path.join(output_path, "results-summary.json")
     with open(output_file, "w") as f:
         json.dump(_json_safe(payload), f, indent=2, sort_keys=True, allow_nan=False)
@@ -681,30 +726,50 @@ class ProcessedMetricDFs(UnprocessedMetricsDFs):
         return df
 
 
+def _rule_failure(frame: pl.DataFrame) -> pl.Expr:
+    conditions = [
+        pl.col(key).fill_null(0) > 0
+        for key in (
+            "scenario_rules_entry_prohibition_violation",
+            "scenario_rules_keep_out_overlap_m2",
+        )
+        if key in frame.columns
+    ]
+    for key, threshold in (
+        ("scenario_rules_stop_sign_penalty", STOP_SIGN_PENALTIES["DID_NOT_STOP"]),
+        (
+            "scenario_rules_traffic_light_penalty",
+            TRAFFIC_LIGHT_PENALTIES["ROLLING_STOP"],
+        ),
+    ):
+        if key in frame.columns:
+            conditions.append(pl.col(key).fill_null(0) >= threshold)
+    return pl.any_horizontal(conditions) if conditions else pl.lit(False)
+
+
 def get_avg_dist_between_incidents(df_wide_avg_t: pl.DataFrame) -> pl.DataFrame:
     """Computes Kms Per Incident."""
 
+    rule_failure = _rule_failure(df_wide_avg_t)
+    at_fault = pl.max_horizontal("offroad_or_collision_at_fault", rule_failure)
+    incident = pl.max_horizontal("offroad_or_collision", rule_failure)
     df = df_wide_avg_t.group_by(["run_uuid", "rollout_uid"]).agg(
         pl.col("dist_traveled_m").sum().alias("sum_dist_traveled_m"),
-        pl.col("offroad_or_collision").sum().alias("sum_offroad_or_collision"),
-        pl.col("offroad_or_collision_at_fault")
-        .sum()
-        .alias("sum_offroad_or_collision_at_fault"),
+        incident.sum().alias("sum_incidents"),
+        at_fault.sum().alias("sum_incidents_at_fault"),
     )
 
     return df.with_columns(
-        (
-            pl.col("sum_dist_traveled_m") / pl.col("sum_offroad_or_collision") / 1000
-        ).alias("avg_dist_between_incidents"),
-        (
-            pl.col("sum_dist_traveled_m")
-            / pl.col("sum_offroad_or_collision_at_fault")
-            / 1000
-        ).alias("avg_dist_between_incidents_at_fault"),
+        (pl.col("sum_dist_traveled_m") / pl.col("sum_incidents") / 1000).alias(
+            "avg_dist_between_incidents"
+        ),
+        (pl.col("sum_dist_traveled_m") / pl.col("sum_incidents_at_fault") / 1000).alias(
+            "avg_dist_between_incidents_at_fault"
+        ),
     ).drop(
         "sum_dist_traveled_m",
-        "sum_offroad_or_collision",
-        "sum_offroad_or_collision_at_fault",
+        "sum_incidents",
+        "sum_incidents_at_fault",
     )
 
 
@@ -716,6 +781,7 @@ def aggregate_and_write_metrics_results_txt(
     failed_rollouts: list[FailedRolloutInput] | None = None,
     scene_score_config: SceneScoreConfig | None = None,
     allow_aggregation_with_failed_rollouts: bool = False,
+    scenario_rules_summary: dict | None = None,
 ) -> ProcessedMetricDFs:
     """
     Evaluate the eval parquet file.
@@ -756,7 +822,18 @@ def aggregate_and_write_metrics_results_txt(
 
     # An unknown step has no value, so modifiers cannot read an event into it.
     df_long = df_long.with_columns(
-        pl.when(pl.col("invalid_is_unknown") & ~pl.col("valid"))
+        pl.when(
+            (
+                pl.col("invalid_is_unknown")
+                | pl.col("name").is_in(
+                    [
+                        "scenario_rules_stop_sign_violation_any",
+                        "scenario_rules_traffic_light_violation_any",
+                    ]
+                )
+            )
+            & ~pl.col("valid")
+        )
         .then(None)
         .otherwise(pl.col("values"))
         .alias("values")
@@ -785,7 +862,14 @@ def aggregate_and_write_metrics_results_txt(
         processing_warnings.append(msg)
 
     df_wide_modified = df_wide
-    additional_modifiers = DEFAULT_MODIFIERS + (additional_modifiers or [])
+    incident_cutoff = RemoveTimestepsAfterEvent(
+        (pl.col("offroad_or_collision") > 0) | _rule_failure(df_wide)
+    )
+    additional_modifiers = [
+        *DEFAULT_MODIFIERS,
+        incident_cutoff,
+        *(additional_modifiers or []),
+    ]
     for modifier in additional_modifiers:
         df_wide_modified, agg_function_df = modifier(df_wide_modified, agg_function_df)
     df_wide_modified, agg_function_df = _add_progress_clipped_rel_metric(
@@ -926,6 +1010,7 @@ def aggregate_and_write_metrics_results_txt(
             output_path,
             failed_rollouts=[*(failed_rollouts or []), *unknown_rollouts],
             scene_score_config=scene_score_config,
+            scenario_rules_summary=scenario_rules_summary,
         )
         if not df_wide_avg_t_clip.is_empty():
             plot_metrics_results(df_wide_avg_t_clip, trajectory_uid_df, output_path)

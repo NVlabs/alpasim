@@ -39,6 +39,11 @@ message SimulationRequest {
     message DriverAddress {
         string ip = 1;
         uint32 port = 2;
+        // Internal versioned image storage contract; empty preserves inline images.
+        string image_transport_profile = 3;
+        // Exact runtime renderer endpoint on this driver's Linux host and GPU.
+        // Required for RAW IPC if the runtime has multiple renderer endpoints.
+        string raw_renderer_address = 4;
     }
 
     repeated DriverAddress available_drivers = 1;

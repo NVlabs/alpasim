@@ -1,0 +1,161 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-29f4242b-7ec5-45a6-b1bc-78f19417390b@t0=AUTO": {
+      "artifact_id": "8c03fc3a-a4cb-49c5-889c-0e86cd43c1ff",
+      "controls": [],
+      "regions": [
+        {
+          "id": "source-construction-29f4242b-grade-1",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              28.8848,
+              -2.4951
+            ],
+            [
+              54.8336,
+              -2.4838
+            ],
+            [
+              88.1364,
+              -2.4676
+            ],
+            [
+              104.6294,
+              -2.4243
+            ],
+            [
+              120.934,
+              -2.5807
+            ],
+            [
+              176.8904,
+              -2.3812
+            ],
+            [
+              176.8871,
+              -3.8012
+            ],
+            [
+              120.9188,
+              -4.0006
+            ],
+            [
+              104.6318,
+              -3.8443
+            ],
+            [
+              88.1485,
+              -3.8875
+            ],
+            [
+              54.8458,
+              -3.9037
+            ],
+            [
+              28.8911,
+              -3.9151
+            ]
+          ],
+          "start_us": 5148182407323,
+          "end_us": 5148202173743,
+          "elevation_m": 0.6654,
+          "source": "Temporary panels close the right side of the highway beside the bank and noise barrier. Overlapping-height patches follow the measured road grade."
+        },
+        {
+          "id": "source-construction-29f4242b-grade-2",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              120.934,
+              -2.5807
+            ],
+            [
+              176.8904,
+              -2.3812
+            ],
+            [
+              194.7745,
+              -2.426
+            ],
+            [
+              211.3663,
+              -2.489
+            ],
+            [
+              228.9459,
+              -2.2285
+            ],
+            [
+              228.9561,
+              -3.6485
+            ],
+            [
+              211.3759,
+              -3.909
+            ],
+            [
+              194.7805,
+              -3.846
+            ],
+            [
+              176.8871,
+              -3.8012
+            ],
+            [
+              120.9188,
+              -4.0006
+            ]
+          ],
+          "start_us": 5148182407323,
+          "end_us": 5148202173743,
+          "elevation_m": 2.0103,
+          "source": "Temporary panels close the right side of the highway beside the bank and noise barrier. Overlapping-height patches follow the measured road grade."
+        },
+        {
+          "id": "source-construction-29f4242b-grade-3",
+          "kind": "keep_out",
+          "polygon_xy": [
+            [
+              211.3663,
+              -2.489
+            ],
+            [
+              228.9459,
+              -2.2285
+            ],
+            [
+              250.0551,
+              -2.3389
+            ],
+            [
+              285.3447,
+              -2.213
+            ],
+            [
+              285.3584,
+              -3.633
+            ],
+            [
+              250.0694,
+              -3.7588
+            ],
+            [
+              228.9561,
+              -3.6485
+            ],
+            [
+              211.3759,
+              -3.909
+            ]
+          ],
+          "start_us": 5148182407323,
+          "end_us": 5148202173743,
+          "elevation_m": 2.8571,
+          "source": "Temporary panels close the right side of the highway beside the bank and noise barrier. Overlapping-height patches follow the measured road grade."
+        }
+      ]
+    }
+  }
+}

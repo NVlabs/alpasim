@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "scenes": {
+    "clipgt-f0674f19-6030-4e5c-9031-cd2528c35e06@t0=AUTO": {
+      "artifact_id": "5e688ad5-a002-45d7-ab60-0d5ffef5bde8",
+      "controls": [
+        {
+          "id": "xodr-stopline-116-lane-edge",
+          "kind": "traffic_light",
+          "line_xy": [
+            [
+              12.480265460591042,
+              -0.11603731309619478
+            ],
+            [
+              11.143638984145612,
+              -3.370484550421489
+            ]
+          ],
+          "elevation_m": 0.12419595922839521,
+          "approach_heading_rad": -0.3897029195783763,
+          "source": "Original front-wide and telephoto source review. The dedicated target left-turn head changes from upper red arrow to lower green arrow. The lead car clears and reveals the lane-specific bar. Phase withheld because the observed indication is movement-specific.",
+          "signals": [],
+          "signal_clock": {
+            "shared_clock_evidence": "Both original exposures match the exact pinned rig shutter timestamps at every sampled tick. Apply only on the source clock."
+          }
+        }
+      ],
+      "regions": []
+    }
+  }
+}
