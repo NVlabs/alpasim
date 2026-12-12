@@ -90,6 +90,15 @@ class System:
         """Return the status string from the last controller solve."""
         return self._last_controller_status
 
+    def close(self) -> None:
+        """Close the CSV log file handle.
+
+        Callers must close before removing ``log_file`` on Windows, where open
+        files cannot be deleted.
+        """
+        if not self._log_file_handle.closed:
+            self._log_file_handle.close()
+
     def _dynamic_state_to_cg_velocity(
         self, dynamic_state: common_pb2.DynamicState
     ) -> np.ndarray:
