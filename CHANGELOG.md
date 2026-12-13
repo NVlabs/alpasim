@@ -2,6 +2,10 @@
 This document lists major updates which change UX and require adaptation.
 It should be sorted by date (more recent on top) and link to MRs which introduce the changes.
 
+## Scene scoring configuration (13.12.26)
+
+- Reject non-finite progress saturation thresholds before scoring rollouts.
+
 ## Scenario rules and rollout scoring (11.12.26)
 
 - Enable `scenario_rules=public` to score reviewed stop signs, traffic signals

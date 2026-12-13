@@ -163,3 +163,15 @@ def test_worst_stop_or_red_light_penalty_scales_progress_score(
     )
     assert result.score == pytest.approx(expected)
     assert result.failure_reason == reason
+
+
+@pytest.mark.parametrize("threshold", [0.0, -0.5, math.nan, math.inf, -math.inf])
+def test_score_rollout_rejects_invalid_progress_saturation_threshold(
+    threshold: float,
+) -> None:
+    config = SceneScoreConfig(progress_saturation_threshold=threshold)
+
+    with pytest.raises(
+        ValueError, match="progress_saturation_threshold must be positive"
+    ):
+        score_rollout(_score_row(), config)
