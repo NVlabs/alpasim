@@ -88,8 +88,9 @@ def _failure_reason(
 
 
 def validate_scene_score_config(scene_score_config: SceneScoreConfig) -> None:
-    if scene_score_config.progress_saturation_threshold <= 0.0:
-        raise ValueError("progress_saturation_threshold must be positive")
+    threshold = scene_score_config.progress_saturation_threshold
+    if not math.isfinite(threshold) or threshold <= 0.0:
+        raise ValueError("progress_saturation_threshold must be positive and finite")
 
 
 def _penalty(row: dict[str, object], metric: str) -> float:
