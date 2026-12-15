@@ -13,8 +13,8 @@ import torch
 from alpasim_driver.models.base import (
     BaseTrajectoryModel,
     DriveCommand,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from alpasim_driver.models.image_preprocessing import resize_and_center_crop_batch
 from alpasim_driver.schema import ModelConfig
@@ -158,7 +158,7 @@ class TransfuserModel(BaseTrajectoryModel):
         }
         return COMMAND_MAP[command]
 
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
         """Generate trajectory prediction.
 
         Delegates to :meth:`predict_batch` so there is one inference path.
@@ -167,7 +167,7 @@ class TransfuserModel(BaseTrajectoryModel):
 
     def predict_batch(
         self, prediction_inputs: list[PredictionInput]
-    ) -> list[ModelPrediction]:
+    ) -> list[TrajectoryPrediction]:
         """Generate trajectory predictions for a batch of inputs.
 
         All camera images are preprocessed and concatenated per sample, then
@@ -181,7 +181,7 @@ class TransfuserModel(BaseTrajectoryModel):
                 session.
 
         Returns:
-            List of ModelPrediction with trajectories in rig frame
+            List of TrajectoryPrediction with trajectories in rig frame
             coordinates. CARLA uses Y+ right, rig frame uses Y+ left,
             so Y axis is inverted.
         """
@@ -265,10 +265,10 @@ class TransfuserModel(BaseTrajectoryModel):
             )
 
         # --- Unpack per-sample results ---
-        results: list[ModelPrediction] = []
+        results: list[TrajectoryPrediction] = []
         for i in range(batch_size):
             results.append(
-                ModelPrediction.from_planar(
+                TrajectoryPrediction.from_planar(
                     waypoints_batch[i].copy(), headings_batch[i].copy()
                 )
             )

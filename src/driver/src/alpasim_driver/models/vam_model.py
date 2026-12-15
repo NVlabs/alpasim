@@ -18,7 +18,12 @@ import torch.serialization
 from vam.action_expert import VideoActionModelInference
 
 from ..schema import ModelConfig
-from .base import BaseTrajectoryModel, DriveCommand, ModelPrediction, PredictionInput
+from .base import (
+    BaseTrajectoryModel,
+    DriveCommand,
+    PredictionInput,
+    TrajectoryPrediction,
+)
 from .image_preprocessing import resize_and_center_crop_batch
 
 logger = logging.getLogger(__name__)
@@ -208,7 +213,7 @@ class VAMModel(BaseTrajectoryModel):
                 tokens = self._tokenizer(batch_tensor)
         return tokens
 
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
         """Generate trajectory prediction.
 
         Delegates to :meth:`predict_batch` so there is one inference path.
@@ -217,7 +222,7 @@ class VAMModel(BaseTrajectoryModel):
 
     def predict_batch(
         self, prediction_inputs: list[PredictionInput]
-    ) -> list[ModelPrediction]:
+    ) -> list[TrajectoryPrediction]:
         """Generate trajectory predictions for a batch of inputs.
 
         All frames are batch-tokenized in a single GPU call, then a single
@@ -227,7 +232,7 @@ class VAMModel(BaseTrajectoryModel):
             prediction_inputs: List of prediction inputs, one per concurrent session.
 
         Returns:
-            List of ModelPrediction, one per input, in the same order.
+            List of TrajectoryPrediction, one per input, in the same order.
         """
         if not prediction_inputs:
             return []
@@ -275,10 +280,10 @@ class VAMModel(BaseTrajectoryModel):
                 trajectories = self._vam(batched_tokens, batched_commands, self.DTYPE)
 
         # --- Unpack per-sample results ---
-        results: list[ModelPrediction] = []
+        results: list[TrajectoryPrediction] = []
         for i in range(batch_size):
             trajectory_xy = _format_trajs(trajectories[i : i + 1])
             headings = self._compute_headings_from_trajectory(trajectory_xy)
-            results.append(ModelPrediction.from_planar(trajectory_xy, headings))
+            results.append(TrajectoryPrediction.from_planar(trajectory_xy, headings))
 
         return results

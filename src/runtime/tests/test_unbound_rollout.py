@@ -25,7 +25,9 @@ from alpasim_runtime.unbound_rollout import UnboundRollout
 from alpasim_utils.geometry import Pose, Trajectory, trajectory_to_grpc
 from alpasim_utils.scenario import AABB, CameraId, Rig, TrafficObject, TrafficObjects
 from alpasim_utils.types import T0_AUTO, ClipDataSource, Scene
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 from alpasim_utils.yaml_utils import typed_parse_config
+from omegaconf import OmegaConf
 
 
 def _scene(
@@ -259,6 +261,48 @@ def test_create_uses_rig_start_for_context_and_closed_loop_after_force_gt(
     )
     assert rollout.gt_ego_trajectory.time_range_us.start == 0
     assert rollout.traffic_objs["actor"].trajectory.time_range_us.start == 0
+
+
+@pytest.mark.parametrize(
+    "override,length,wheelbase",
+    [
+        (None, 4.7, 2.8),
+        ({"aabb_x_m": 4.2}, 4.2, None),
+        (
+            {
+                "aabb_x_m": 4.2,
+                "vehicle_model_parameters": {"wheelbase": 3.2},
+            },
+            4.2,
+            3.2,
+        ),
+    ],
+)
+def test_rollout_selects_one_vehicle_specification(
+    tmp_path, override, length, wheelbase
+):
+    config = OmegaConf.merge(
+        OmegaConf.structured(_simulation_config()), {"vehicle": override}
+    )
+    artifact = _artifact()
+    artifact.rig.vehicle_config = VehicleConfig(
+        aabb_x_m=4.7,
+        vehicle_model_parameters=SingleTrackBicycleModelParameters(wheelbase=2.8),
+    )
+    rollout = UnboundRollout.create(
+        simulation_config=config,
+        scene=_scene(),
+        version_ids=RolloutMetadata.VersionIds(),
+        data_source=artifact,
+        rollouts_dir=str(tmp_path),
+        renderer_service=_sensorsim_renderer(),
+    )
+    assert rollout.ego_aabb.x == length
+    calibration = rollout.vehicle_config.vehicle_model_parameters
+    if wheelbase is None:
+        assert calibration is None
+    else:
+        assert calibration.wheelbase == wheelbase
 
 
 def test_create_propagates_disabled_asl_logging(tmp_path) -> None:

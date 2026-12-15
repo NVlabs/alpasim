@@ -106,6 +106,10 @@ the selection thresholds are documented in `OnlineMapConfig` (`src/eval/schema.p
 without a usable snapshot are unknown. Rollouts with unknown steps are excluded from the
 aggregate metrics and listed in `results-summary.json`.
 
+A sidecar covers the time from its first to its last snapshot. A rollout can start a little
+earlier or run a few steps longer. Those timesteps are outside the scoring window, like
+warmup, and are not unknown.
+
 Set `eval.plan_trajectories.enabled=true` to score every plan the driver samples at each
 tick. The `plan/...` series travel only in the rollout return, so offline ASL
 evaluation does not compute them.

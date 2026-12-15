@@ -40,6 +40,18 @@ def _rig_json(cameras_frame_timestamps_us: dict | None) -> str:
     )
 
 
+def test_rig_bbox_supplies_geometry_without_dynamics():
+    data = json.loads(_rig_json({"unique-front": [[1000, 1200]]}))
+    data["rig_trajectories"][0]["rig_bbox"] = {
+        "rot": [0, 0, 0],
+        "centroid": [1, 0, 1],
+        "dim": [4, 2, 2],
+    }
+    (rig,) = Rig.load_from_json(json.dumps(data))
+    assert rig.vehicle_config.aabb_x_m == 4
+    assert rig.vehicle_config.vehicle_model_parameters is None
+
+
 def test_rig_loads_camera_frame_ranges() -> None:
     (rig,) = Rig.load_from_json(
         _rig_json(

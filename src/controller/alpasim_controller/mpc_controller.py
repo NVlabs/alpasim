@@ -9,13 +9,15 @@ runtime.
 """
 
 import logging
+import math
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
 from enum import StrEnum
 
 import numpy as np
 from alpasim_utils.geometry import Trajectory
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 # Module-level defaults — single source of truth for ControllerConfig and MPC subclasses.
 DEFAULT_N_HORIZON: int = 20
@@ -125,6 +127,15 @@ class ControllerConfig:
     n_horizon: int = DEFAULT_N_HORIZON
     dt_mpc: float = DEFAULT_DT_MPC
     gains: MPCGains = field(default_factory=MPCGains)
+    default_vehicle: SingleTrackBicycleModelParameters = field(
+        default_factory=SingleTrackBicycleModelParameters
+    )
+
+    def __post_init__(self) -> None:
+        if self.n_horizon < 1 or not math.isfinite(self.dt_mpc) or self.dt_mpc <= 0:
+            raise ValueError("MPC horizon and timestep must be positive and finite")
+        if any(not math.isfinite(v) for v in astuple(self.gains)):
+            raise ValueError("MPC gains must be finite")
 
 
 class MPCController(ABC):

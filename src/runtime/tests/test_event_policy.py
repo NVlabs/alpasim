@@ -111,7 +111,7 @@ class TestPolicyEvent:
             0.2,
         )
         np.testing.assert_array_equal(
-            rollout_state.step_context.driver_trajectory.timestamps_us,
+            rollout_state.step_context.driver_command.timestamps_us,
             drive_traj.timestamps_us,
         )
 
@@ -273,10 +273,10 @@ class TestPolicyEvent:
         assert rollout_state.step_context is not None
         assert rollout_state.step_context.step_start_us == 200_000
         assert rollout_state.step_context.target_time_us == 300_000
-        assert rollout_state.step_context.driver_trajectory is not None
+        assert rollout_state.step_context.driver_command is not None
 
     @pytest.mark.asyncio
-    async def test_force_gt_calls_drive_by_default_and_stores_driver_trajectory(
+    async def test_force_gt_calls_drive_by_default_and_stores_driver_command(
         self,
         rollout_state: RolloutState,
         service_bundle: ServiceBundle,
@@ -291,7 +291,7 @@ class TestPolicyEvent:
         )
         rollout_state.unbound.force_gt_period = range(0, 300_001)
         rollout_state.data_sensorsim_to_driver = b"renderer-data"
-        expected_driver_trajectory = Trajectory.from_poses(
+        expected_driver_command = Trajectory.from_poses(
             np.array([200_000, 300_000], dtype=np.uint64),
             [
                 Pose(
@@ -304,7 +304,7 @@ class TestPolicyEvent:
                 ),
             ],
         )
-        mock_driver.drive.return_value = (expected_driver_trajectory, False)
+        mock_driver.drive.return_value = (expected_driver_command, False)
 
         event = PolicyEvent(
             timestamp_us=200_000,
@@ -329,13 +329,13 @@ class TestPolicyEvent:
         assert rollout_state.data_sensorsim_to_driver is None
 
         assert rollout_state.step_context is not None
-        driver_trajectory = rollout_state.step_context.driver_trajectory
-        assert driver_trajectory is not None
+        driver_command = rollout_state.step_context.driver_command
+        assert driver_command is not None
         np.testing.assert_array_equal(
-            driver_trajectory.timestamps_us, expected_driver_trajectory.timestamps_us
+            driver_command.timestamps_us, expected_driver_command.timestamps_us
         )
         np.testing.assert_allclose(
-            driver_trajectory.positions,
+            driver_command.positions,
             np.array([[99.0, 0.0, 0.0], [100.0, 0.0, 0.0]], dtype=np.float32),
         )
 
@@ -389,16 +389,16 @@ class TestPolicyEvent:
         assert rollout_state.data_sensorsim_to_driver is None
 
         assert rollout_state.step_context is not None
-        driver_trajectory = rollout_state.step_context.driver_trajectory
-        assert driver_trajectory is not None
+        driver_command = rollout_state.step_context.driver_command
+        assert driver_command is not None
         expected_trajectory = controller_reference_trajectory(
             force_gt_trajectory, 200_000, rollout_state.unbound.control_timestep_us
         )
         np.testing.assert_array_equal(
-            driver_trajectory.timestamps_us, expected_trajectory.timestamps_us
+            driver_command.timestamps_us, expected_trajectory.timestamps_us
         )
         np.testing.assert_allclose(
-            driver_trajectory.positions,
+            driver_command.positions,
             expected_trajectory.positions,
         )
 

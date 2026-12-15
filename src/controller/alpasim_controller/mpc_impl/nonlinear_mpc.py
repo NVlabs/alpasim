@@ -9,6 +9,8 @@ More accurate but slower than LinearMPC.
 
 import warnings
 
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
+
 # Suppress do_mpc warnings
 warnings.filterwarnings("ignore", message="The ONNX feature is not available")
 warnings.filterwarnings("ignore", message="The opcua feature is not available")
@@ -25,10 +27,7 @@ from alpasim_controller.mpc_controller import (  # noqa: E402
     MPCController,
     MPCGains,
 )
-from alpasim_controller.vehicle_model import (  # noqa: E402
-    VehicleModel,
-    lateral_dynamics_coefficients,
-)
+from alpasim_controller.vehicle_model import lateral_dynamics_coefficients  # noqa: E402
 
 
 class NonlinearMPC(MPCController):
@@ -40,7 +39,7 @@ class NonlinearMPC(MPCController):
 
     def __init__(
         self,
-        vehicle_params: VehicleModel.Parameters | None = None,
+        vehicle_params: SingleTrackBicycleModelParameters | None = None,
         gains: MPCGains | None = None,
         n_horizon: int = DEFAULT_N_HORIZON,
         dt_mpc: float = DEFAULT_DT_MPC,
@@ -54,7 +53,7 @@ class NonlinearMPC(MPCController):
             n_horizon: Prediction horizon length.
             dt_mpc: MPC timestep in seconds.
         """
-        self._vehicle_params = vehicle_params or VehicleModel.Parameters()
+        self._vehicle_params = vehicle_params or SingleTrackBicycleModelParameters()
         self._gains = gains or MPCGains()
         if self._gains.max_curvature_abs <= 0.0:
             raise ValueError("max_curvature_abs must be positive")

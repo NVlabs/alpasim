@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alpasim_controller"
-version = "1.48.0"
+version = "1.51.0"
 description = "A simple, open source controller + vehicle model"
 requires-python = ">=3.11,<3.13"
 dependencies = [
@@ -16,6 +16,7 @@ dependencies = [
     "osqp>=1.0.4",
     "scipy",
     "pyyaml",
+    "omegaconf",
     "alpasim_grpc",
     "alpasim_utils[geometry]",
     "alpasim_plugins",

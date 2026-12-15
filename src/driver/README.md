@@ -1,5 +1,35 @@
 # Alpasim driver
 
+## Actuation output
+
+Models return `TrajectoryPrediction` for waypoints or `ActuationPrediction` for timed actuator commands.
+An actuation model gives each command a microsecond offset from the start of the driver call and chooses its own output horizon.
+It can use `prediction_input.vehicle_model_params` for the session's vehicle calibration.
+For example, a model can return a constant command for two seconds.
+
+```python
+from alpasim_driver.models import ActuationCommand, ActuationPrediction
+
+return ActuationPrediction(
+    commands=[
+        ActuationCommand(
+            time_offset_us=offset_us,
+            acceleration_mps2=1.0,
+            front_steering_angle_rad=0.05,
+        )
+        for offset_us in (0, 2_000_000)
+    ]
+)
+```
+
+Choose a horizon that covers at least the interval between driver calls. With planner delay,
+extend the sequence through the end of every step that might still use
+this response. For example, with 100 ms calls and 50 ms delay, a response issued at
+0 ms must cover through 200 ms. The controller interpolates between the supplied
+timestamps. The runtime raises an error if the selected sequence runs out. These are
+front road-wheel angles and longitudinal acceleration setpoints. Vehicle actuator
+lags remain active, and MPC constraints are not applied. The driver receives the optional plant calibration at session startup; it is `None` when the scene supplies none, even though the controller then falls back to its default vehicle.
+
 ## Alpamayo 2 Edge
 
 `driver=alpamayo2_edge` uses six cameras, 22 sampled images over two seconds,

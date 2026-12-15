@@ -19,12 +19,10 @@ service VDCService {
 
 message VDCSessionRequest {
     string session_uuid = 1;
-
-    message VehicleAndControllerParams {
-      string rig_file = 1;             // Rig file to use for the controller/vehicle model
-      repeated string amend_files = 2; // Amend files to the configuration
-    }
-    VehicleAndControllerParams vehicle_and_controller_params = 2;
+    reserved 2;
+    reserved "vehicle_and_controller_params";
+    // Omitted settings inherit the service launch configuration.
+    common.VehicleModelParams vehicle_model_params = 3;
 }
 
 message VDCSessionCloseRequest {
@@ -40,9 +38,13 @@ message RunControllerAndVehicleModelRequest {
   // - angular and linear rates are resolved in the rig frame
   common.StateAtTime state = 2;
 
-  // Desired trajectory expressed in the rig frame at the timestamp of the first pose.
-  // Each pose is relative to the rig origin.
-  common.Trajectory planned_trajectory_in_rig = 3;
+  oneof command {
+    // Desired trajectory expressed in the rig frame at the timestamp of its first pose.
+    // Keep field 3 for wire compatibility with trajectory-only callers.
+    common.Trajectory planned_trajectory_in_rig = 3;
+    // Commands cover state.timestamp_us through future_time_us, inclusive.
+    common.ActuationCommands actuation_commands = 7;
+  }
 
   // The requested timestamp at the end of the propagation.
   int64 future_time_us = 4;

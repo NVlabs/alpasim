@@ -47,7 +47,7 @@ def test_response_counts_each_mpc_update(tmp_path, monkeypatch, statuses, failed
         )
 
     monkeypatch.setattr(controller, "compute_control", compute)
-    system = System(str(tmp_path / "controller.csv"), request.state, controller)
+    system = System(str(tmp_path / "controller.csv"), request.state, lambda: controller)
     response = system.run_controller_and_vehicle_model(request)
     assert response.HasField("solver_stats")
     assert response.solver_stats.solve_count == len(statuses)
@@ -62,7 +62,7 @@ def test_held_command_reports_zero_solves_after_failed_request(tmp_path, monkeyp
         "compute_control",
         lambda _: ControllerOutput(None, 0.0, "failed: primal infeasible"),
     )
-    system = System(str(tmp_path / "controller.csv"), request.state, controller)
+    system = System(str(tmp_path / "controller.csv"), request.state, lambda: controller)
     first = system.run_controller_and_vehicle_model(request)
     assert first.solver_stats.solve_count == first.solver_stats.failed_solve_count == 1
     state = first.states[-1]
@@ -86,7 +86,7 @@ def test_failed_solves_retain_active_command_after_optional_coercion(
 ):
     request = run_controller_and_vehicle_model_request(DT)
     controller = backend(n_horizon=5)
-    system = System(str(tmp_path / "controller.csv"), request.state, controller)
+    system = System(str(tmp_path / "controller.csv"), request.state, lambda: controller)
     state = system.run_controller_and_vehicle_model(request).states[-1]
     request.state.timestamp_us = state.timestamp_us
     request.state.pose.CopyFrom(state.pose_local_to_rig)
@@ -217,7 +217,7 @@ def test_coercion_replaces_held_commands_between_mpc_ticks(
         "compute_control",
         lambda _: ControllerOutput(np.array([0.5, -9.0]), 0.0, "solved"),
     )
-    system = System(str(tmp_path / "controller.csv"), request.state, controller)
+    system = System(str(tmp_path / "controller.csv"), request.state, lambda: controller)
     first = system.run_controller_and_vehicle_model(request).states[-1]
     request.state.timestamp_us = first.timestamp_us
     request.state.pose.CopyFrom(first.pose_local_to_rig)
@@ -269,7 +269,7 @@ def run_controller_and_vehicle_model_request(
 @pytest.mark.parametrize("dt_propagation_us", [100000, 500000])
 def test_alpasimvdc_one_step(dt_propagation_us) -> None:
     """Run a single step of the controller and vehicle model simulation."""
-    system_manager = SystemManager(".", controller_config=ControllerConfig())
+    system_manager = SystemManager(".", ControllerConfig())
 
     # Must start session before running controller
     system_manager.start_session(SESSION_UUID)
@@ -311,7 +311,7 @@ def test_alpasimvdc_one_step(dt_propagation_us) -> None:
 
 def test_coerce_dynamic_state_preserves_yaw_rate(tmp_path) -> None:
     """Coercing dynamic state initializes the model from ground-truth yaw rate."""
-    system_manager = SystemManager(str(tmp_path), controller_config=ControllerConfig())
+    system_manager = SystemManager(str(tmp_path), ControllerConfig())
     system_manager.start_session(SESSION_UUID)
     request = run_controller_and_vehicle_model_request(dt_propagation_us=1)
     request.state.state.angular_velocity.z = 0.2
@@ -324,7 +324,7 @@ def test_coerce_dynamic_state_preserves_yaw_rate(tmp_path) -> None:
 
 def test_session_lifecycle() -> None:
     """Test the full session lifecycle including edge cases."""
-    system_manager = SystemManager(".", controller_config=ControllerConfig())
+    system_manager = SystemManager(".", ControllerConfig())
 
     # Can't run controller without starting session
     with pytest.raises(KeyError):
@@ -409,7 +409,7 @@ def test_mini_sim(slow: bool, mpc_impl: MPCImplementation) -> None:
 def run_mini_sim(slow: bool, mpc_impl: MPCImplementation) -> None:
     """Simulate multiple steps of the simulation, with a constant velocity trajectory."""
     system_manager = SystemManager(
-        ".", controller_config=ControllerConfig(mpc_implementation=str(mpc_impl))
+        ".", ControllerConfig(mpc_implementation=str(mpc_impl))
     )
     system_manager.start_session(SESSION_UUID)
 

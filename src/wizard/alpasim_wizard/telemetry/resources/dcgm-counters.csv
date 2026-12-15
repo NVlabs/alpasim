@@ -9,6 +9,7 @@ DCGM_FI_DEV_FB_TOTAL,      gauge, Total framebuffer memory (in MiB).
 DCGM_FI_DEV_FB_USED,       gauge, Used framebuffer memory (in MiB).
 DCGM_FI_DEV_FB_FREE,       gauge, Free framebuffer memory (in MiB).
 DCGM_FI_DEV_FB_RESERVED,   gauge, Reserved framebuffer memory (in MiB).
+DCGM_FI_DEV_POWER_USAGE,   gauge, Power draw (in W).
 
 # Profiling (DCP) fields; measure real SM/memory usage rather than the coarse
 # "any kernel resident" signal of DCGM_FI_DEV_GPU_UTIL. Unsupported fields are

@@ -1,9 +1,7 @@
 # @package _global_
 
-# Explicitly sets the vehicle dimensions for the simulator.
-# Even if you want to modify just a single dimension, with the default being `vehicle: null`,
-# you need to specify all other dimensions as well. This config file simplifies that by allowing
-# `+vehicle=custom runtime.simulation_config.vehicle.aabb_x_m=<your value>`.
+# Replaces the entire rig vehicle specification, including its calibration.
+# Example: +vehicle=custom runtime.simulation_config.vehicle.aabb_x_m=5.0
 runtime:
   simulation_config:
     vehicle:
@@ -13,3 +11,4 @@ runtime:
       aabb_x_offset_m: -1.3
       aabb_y_offset_m: 0.0
       aabb_z_offset_m: 0.0
+      vehicle_model_parameters: null

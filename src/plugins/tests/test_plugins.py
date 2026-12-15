@@ -70,9 +70,9 @@ def test_mpc_registry_has_linear_and_nonlinear_when_controller_installed() -> No
 
 def test_mpc_registry_create_linear_returns_controller() -> None:
     """mpc_controllers.create('linear', vehicle_params=...) returns an MPC instance."""
-    from alpasim_controller.vehicle_model import VehicleModel
+    from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
-    params = VehicleModel.Parameters()
+    params = SingleTrackBicycleModelParameters()
     controller = mpc_controllers.create("linear", vehicle_params=params)
     assert controller is not None
     assert hasattr(controller, "compute_control")

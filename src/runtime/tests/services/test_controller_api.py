@@ -48,7 +48,7 @@ def default_args():
         "rig_linear_velocity_in_rig": np.array([1.0, 0.0, 0.0]),
         "rig_angular_velocity_in_rig": np.array([0.0, 0.0, 0.0]),
         "rig_linear_acceleration_in_rig": np.array([2.0, 0.0, 0.0]),
-        "rig_reference_trajectory_in_rig": trajectory,
+        "command": trajectory,
         "future_us": future_us,
         "fallback_trajectory_local_to_rig": fallback_trajectory_local_to_rig,
         "force_gt": False,
@@ -70,6 +70,24 @@ def test_create_run_controller_and_vehicle_request(default_args):
     assert request.session_uuid == default_args["session_uuid"]
     assert request.state.timestamp_us == default_args["now_us"]
     assert request.state.state.linear_acceleration.x == 2.0
+
+
+async def test_skip_controller_rejects_actuation(default_args):
+    from alpasim_grpc.v0.common_pb2 import ActuationCommand, ActuationCommands
+
+    client = ControllerService("localhost:0", skip=True)
+    async with client.rollout_session(default_args["session_uuid"], AsyncMock()):
+        args = default_args.copy()
+        del args["session_uuid"]
+        args["command"] = ActuationCommands(
+            commands=[
+                ActuationCommand(timestamp_us=t)
+                for t in [args["now_us"], args["future_us"]]
+            ]
+        )
+        args["fallback_trajectory_local_to_rig"] = None
+        with pytest.raises(ValueError, match="active vehicle propagation"):
+            await client.run_controller_and_vehicle(**args)
 
 
 async def test_skip_controller_instance_run_controller_and_vehicle(default_args):

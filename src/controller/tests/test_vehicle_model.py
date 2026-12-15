@@ -8,14 +8,15 @@ import math
 import numpy as np
 import pytest
 from alpasim_controller.vehicle_model import VehicleModel
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 
 class TestVehicleModelParameters:
-    """Tests for VehicleModel.Parameters dataclass."""
+    """Tests for SingleTrackBicycleModelParameters dataclass."""
 
     def test_default_parameters(self):
         """Default parameters should have reasonable values."""
-        params = VehicleModel.Parameters()
+        params = SingleTrackBicycleModelParameters()
 
         assert params.mass > 0
         assert params.inertia > 0
@@ -29,7 +30,7 @@ class TestVehicleModelParameters:
 
     def test_custom_parameters(self):
         """Custom parameters should be settable."""
-        params = VehicleModel.Parameters(mass=1500.0, wheelbase=3.0)
+        params = SingleTrackBicycleModelParameters(mass=1500.0, wheelbase=3.0)
 
         assert params.mass == 1500.0
         assert params.wheelbase == 3.0
@@ -88,7 +89,7 @@ class TestVehicleModelProperties:
         model = VehicleModel(np.array([0.0, 0.0]), 0.0)
         params = model.parameters
 
-        assert isinstance(params, VehicleModel.Parameters)
+        assert isinstance(params, SingleTrackBicycleModelParameters)
         assert params.mass > 0
 
     def test_state_property(self):

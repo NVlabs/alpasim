@@ -200,6 +200,11 @@ SERVICE_EXCHANGES = {
     ],
     "controller": [
         ExchangeConfig(
+            method="start_session",
+            request_entry="controller_session_request",
+            response=common_pb2.SessionRequestStatus,
+        ),
+        ExchangeConfig(
             method="run_controller_and_vehicle",
             request_entry="controller_request",
             response="controller_return",

@@ -10,11 +10,11 @@ over an advance call. Used by the System class for vehicle simulation.
 
 import logging
 import math
-from dataclasses import dataclass
 
 import casadi
 import numpy as np
 from alpasim_utils.geometry import Pose
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 
 class VehicleModel:
@@ -36,31 +36,24 @@ class VehicleModel:
     Note: Lateral and longitudinal dynamics are decoupled.
     """
 
-    @dataclass
-    class Parameters:
-        """Vehicle model parameters. Default values from Ford Fusion."""
-
-        mass: float = 2014.4  # Mass [kg]
-        inertia: float = 3414.2  # Moment of inertia around z-axis [kg*m^2]
-        l_rig_to_cg: float = 1.59  # Distance from rear wheel to CoG [m]
-        wheelbase: float = 2.85  # Wheelbase [m]
-        front_cornering_stiffness: float = 93534.5  # Front cornering stiffness [N/rad]
-        rear_cornering_stiffness: float = 176162.1  # Rear cornering stiffness [N/rad]
-        steering_time_constant: float = 0.1  # Steering response time constant [s]
-        acceleration_time_constant: float = 0.1  # Accel response time constant [s]
-
     def __init__(
         self,
         initial_velocity: np.ndarray,
         initial_yaw_rate: float,
+        parameters: SingleTrackBicycleModelParameters | None = None,
     ):
         """Initialize the vehicle model.
 
         Args:
             initial_velocity: Initial velocity in the rig frame [vx, vy] [m/s]
             initial_yaw_rate: Initial yaw rate in the rig frame [rad/s]
+            parameters: Vehicle coefficients and actuator response time constants.
         """
-        self._parameters = self.Parameters()
+        self._parameters = (
+            parameters
+            if parameters is not None
+            else SingleTrackBicycleModelParameters()
+        )
 
         # Approximate kinematic steering angle from initial conditions
         if initial_velocity[0] > 0.25:
@@ -87,7 +80,7 @@ class VehicleModel:
         self._accelerations = np.array([0.0, 0.0, 0.0])
 
     @property
-    def parameters(self) -> "VehicleModel.Parameters":
+    def parameters(self) -> SingleTrackBicycleModelParameters:
         """Get vehicle parameters."""
         return self._parameters
 
@@ -173,7 +166,7 @@ class VehicleModel:
 
 
 def lateral_dynamics_coefficients(
-    params: VehicleModel.Parameters,
+    params: SingleTrackBicycleModelParameters,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return C and b for v * z_dot = (C - v**2 E01) z + v b steering."""
     lr = params.l_rig_to_cg
@@ -195,7 +188,7 @@ def integrate_vehicle_state(
     state: np.ndarray | casadi.SX,
     control: np.ndarray | casadi.SX,
     dt: float,
-    params: VehicleModel.Parameters,
+    params: SingleTrackBicycleModelParameters,
 ) -> tuple[np.ndarray | casadi.SX, np.ndarray | casadi.SX]:
     """Propagate the forward-only bicycle model, numerically or symbolically.
 

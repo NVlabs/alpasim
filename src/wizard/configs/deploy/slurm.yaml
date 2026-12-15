@@ -1,0 +1,39 @@
+# @package _global_
+# Deploy target: a Slurm cluster with Pyxis/enroot, x86_64 or aarch64. Set the shared filesystem:
+#   uv run alpasim_wizard deploy=slurm defines.filesystem=/path/to/shared/alpasim \
+#     topology=... driver=... wizard.log_dir=...
+# On aarch64, also pass an aarch64 build of the base image (defines.base_image=...) and of the
+# renderer (services.renderer.image=...): the default NuRec image is x86_64 only.
+
+defines:
+  # Shared by all nodes of a job: scene cache, drivers, Hugging Face cache, fuse tools.
+  filesystem: ???
+  hf_cache: "${defines.filesystem}/huggingface"
+
+wizard:
+  run_method: "SLURM_ENROOT"
+  fuse_dir: "${defines.filesystem}/fuse-tools/${oc.env:USER}"
+
+# OpenBLAS, OpenMP and Polars size their thread pools by the node's CPU count, so every service
+# process would otherwise start one thread per CPU and can exhaust a node's thread limit.
+services:
+  runtime:
+    environments:
+      - POLARS_MAX_THREADS=8
+      - OMP_NUM_THREADS=4
+      - OPENBLAS_NUM_THREADS=4
+  controller:
+    environments:
+      - OMP_NUM_THREADS=4
+      - OPENBLAS_NUM_THREADS=4
+  physics:
+    environments:
+      - OMP_NUM_THREADS=4
+      - OPENBLAS_NUM_THREADS=4
+  # Drivers load models from the pre-downloaded Hugging Face cache.
+  driver:
+    environments:
+      - HF_HOME=/root/.cache/huggingface
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
+      - PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True

@@ -31,6 +31,7 @@ from alpasim_utils.scenario import AABB, Rig, TrafficObject, TrafficObjects
 from alpasim_utils.scene_data_source import SceneDataSource
 from alpasim_utils.scene_timing import derive_clip_start_offset_us
 from alpasim_utils.types import T0_AUTO, Scene, scene_to_proto
+from omegaconf import OmegaConf
 from trajdata.maps import VectorMap
 
 logger = logging.getLogger(__name__)
@@ -523,11 +524,11 @@ class UnboundRollout:
         )
 
         if simulation_config.vehicle is not None:
-            vehicle = (
-                simulation_config.vehicle
-                if isinstance(simulation_config.vehicle, VehicleConfig)
-                else VehicleConfig(**simulation_config.vehicle)
-            )
+            vehicle = simulation_config.vehicle
+            if not isinstance(vehicle, VehicleConfig):
+                vehicle = OmegaConf.to_object(
+                    OmegaConf.merge(OmegaConf.structured(VehicleConfig), vehicle)
+                )
         elif rig.vehicle_config is not None:
             vehicle = rig.vehicle_config
         else:

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2025-2026 NVIDIA Corporation
 
-"""Vehicle simulation system with pluggable MPC controller.
+"""Vehicle simulation with trajectory MPC or interpolated actuator commands.
 
 This module provides the System class which handles:
 - Trajectory management and coordinate transforms
@@ -9,11 +9,12 @@ This module provides the System class which handles:
 - gRPC request/response handling
 - Logging
 
-The MPC algorithm is delegated to an MPCController instance, allowing
-different implementations (LinearMPC, NonlinearMPC, SQPMPC) at runtime.
+Trajectory commands create a pluggable MPC on demand. Actuation commands bypass
+MPC and drive the same vehicle model with linearly interpolated actuator setpoints.
 """
 
 import logging
+from collections.abc import Callable
 
 import numpy as np
 from alpasim_controller.mpc_controller import (
@@ -24,6 +25,7 @@ from alpasim_controller.mpc_controller import (
 from alpasim_controller.vehicle_model import VehicleModel
 from alpasim_grpc.v0 import common_pb2, controller_pb2
 from alpasim_plugins.plugins import mpc_controllers
+from alpasim_utils.actuation import validate_actuation_commands
 from alpasim_utils.geometry import (
     Pose,
     Trajectory,
@@ -31,6 +33,7 @@ from alpasim_utils.geometry import (
     pose_to_grpc,
     trajectory_from_grpc,
 )
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 __all__ = ["System", "VehicleModel", "create_system"]
 
@@ -42,14 +45,16 @@ class System:
         self,
         log_file: str,
         initial_state_grpc: common_pb2.StateAtTime,
-        controller: MPCController,
+        controller_factory: Callable[[], MPCController],
+        vehicle_parameters: SingleTrackBicycleModelParameters | None = None,
     ):
-        """Initialize the System.
+        """Initialize the vehicle model; instantiate MPC only for trajectory input.
 
         Args:
             log_file: Path to CSV log file
             initial_state_grpc: Initial vehicle state from gRPC
-            controller: MPCController instance to use for control computation
+            controller_factory: Creates the MPC on the first trajectory request.
+            vehicle_parameters: Physical parameters of this session.
         """
         self._timestamp_us = initial_state_grpc.timestamp_us
         self._reference_trajectory = None
@@ -67,8 +72,11 @@ class System:
                 ]
             ),
             initial_yaw_rate=initial_state_grpc.state.angular_velocity.z,
+            parameters=vehicle_parameters,
         )
-        self._controller = controller
+        self._controller: MPCController | None = None
+        self._controller_factory = controller_factory
+        self._actuation_mode = False
 
         self._log_file_handle = open(log_file, "w", encoding="utf-8")
         self._log_header()
@@ -109,8 +117,8 @@ class System:
         """Run the controller and vehicle model for the given request.
 
         Args:
-            request: The request containing current state, planned trajectory,
-                and future time.
+            request: Current state, selected trajectory or actuation command,
+                and requested future time.
 
         Returns:
             A response containing the current pose and dynamic state in the local frame.
@@ -128,7 +136,17 @@ class System:
                 f"Timestamp mismatch: expected {self._timestamp_us}, "
                 f"got {request.state.timestamp_us}"
             )
-        if len(request.planned_trajectory_in_rig.poses) == 0:
+        command = request.WhichOneof("command")
+        if command is None:
+            raise ValueError("A trajectory or actuation command is required")
+        actuation_mode = command == "actuation_commands"
+        if actuation_mode:
+            validate_actuation_commands(
+                request.actuation_commands,
+                request.state.timestamp_us,
+                request.future_time_us,
+            )
+        elif len(request.planned_trajectory_in_rig.poses) == 0:
             raise ValueError("Planned trajectory is empty")
         if request.future_time_us <= request.state.timestamp_us:
             raise ValueError(
@@ -155,10 +173,19 @@ class System:
         corrected_pose = pose_from_grpc(request.state.pose)
         self._trajectory.set_pose(-1, corrected_pose)
 
-        # Store the reference trajectory
-        self._reference_trajectory = trajectory_from_grpc(
-            request.planned_trajectory_in_rig
-        )
+        if actuation_mode:
+            self._reference_trajectory = None
+            self._first_reference_pose_rig = Pose.identity()
+        else:
+            self._reference_trajectory = trajectory_from_grpc(
+                request.planned_trajectory_in_rig
+            )
+            if self._controller is None:
+                self._controller = self._controller_factory()
+            if self._actuation_mode:
+                self._controller.reset_warm_start()
+                self._last_mpc_time_us = None
+        self._actuation_mode = actuation_mode
 
         # Setup and execute the MPC
         # Reinitialize the state
@@ -170,7 +197,8 @@ class System:
                 yaw_rate=request.state.state.angular_velocity.z,
                 longitudinal_acceleration=request.state.state.linear_acceleration.x,
             )
-            self._controller.reset_warm_start()
+            if not actuation_mode:
+                self._controller.reset_warm_start()
             self.control_input = self._vehicle_model.state[6:8].copy()
 
         # Determine intermediate reporting timestamps
@@ -187,18 +215,33 @@ class System:
 
         # MPC run times
         start_time_us = self._timestamp_us
-        dt_mpc_us = int(1e6 * self._controller.dt_mpc)
-        if self._last_mpc_time_us is not None:
-            first_mpc_time = self._last_mpc_time_us + dt_mpc_us
+        if actuation_mode:
+            mpc_run_times = set()
+            # Sample the interpolated input on the model's 10 ms integration grid,
+            # splitting at command knots and reporting boundaries as well.
+            command_times = {
+                c.timestamp_us
+                for c in request.actuation_commands.commands
+                if start_time_us < c.timestamp_us < request.future_time_us
+            } | set(range(start_time_us + 10_000, request.future_time_us, 10_000))
         else:
-            first_mpc_time = start_time_us
-        mpc_run_times = set(range(first_mpc_time, request.future_time_us, dt_mpc_us))
+            dt_mpc_us = int(1e6 * self._controller.dt_mpc)
+            first_mpc_time = (
+                self._last_mpc_time_us + dt_mpc_us
+                if self._last_mpc_time_us is not None
+                else start_time_us
+            )
+            mpc_run_times = set(
+                range(first_mpc_time, request.future_time_us, dt_mpc_us)
+            )
+            command_times = set()
 
         # Build sorted list of all timestamps to step to: MPC period
         # boundaries (excluding start, which we're already at), reporting
         # timestamps, and the final future_time_us.
         step_targets = sorted(
             (mpc_run_times - {start_time_us})
+            | command_times
             | reporting_timestamps
             | {request.future_time_us}
         )
@@ -209,12 +252,33 @@ class System:
             controller_pb2.RunControllerAndVehicleModelResponse.PropagatedState
         ] = []
         solver_stats = controller_pb2.RunControllerAndVehicleModelResponse.SolverStats()
+        if actuation_mode:
+            samples = request.actuation_commands.commands
+            origin = samples[0].timestamp_us
+            times = [c.timestamp_us - origin for c in samples]
+            steering = [c.front_steering_angle_rad for c in samples]
+            acceleration = [c.acceleration_mps2 for c in samples]
         for target_ts in step_targets:
             pre_step_time = self._timestamp_us
             run_ctrl = pre_step_time in mpc_run_times
+            if actuation_mode:
+                midpoint = (pre_step_time - origin) + (target_ts - pre_step_time) / 2
+                self.control_input = np.array(
+                    [
+                        np.interp(midpoint, times, steering),
+                        np.interp(midpoint, times, acceleration),
+                    ]
+                )
+                self._last_controller_status = "direct_actuation"
+                self._solve_time_ms = 0.0
+            reported = (
+                target_ts in reporting_timestamps or target_ts == request.future_time_us
+            )
             self._step(
                 target_ts - pre_step_time,
                 run_controller=run_ctrl,
+                # Actuation mode integrates on a fine grid; log only reported states.
+                log=reported or not actuation_mode,
             )
             if run_ctrl:
                 solver_stats.solve_count += 1
@@ -223,7 +287,7 @@ class System:
                 )
 
             # Record state at reporting timestamps and at the final timestamp
-            if target_ts in reporting_timestamps or target_ts == request.future_time_us:
+            if reported:
                 pose_grpc = pose_to_grpc(self._trajectory.last_pose)
                 dyn_state = self._build_dynamic_state_in_rig_frame()
                 reported_states.append(
@@ -287,7 +351,7 @@ class System:
             angular_acceleration=common_pb2.Vec3(x=0.0, y=0.0, z=d_yaw_rate),
         )
 
-    def _step(self, dt_us: int, run_controller: bool = True) -> None:
+    def _step(self, dt_us: int, run_controller: bool = True, log: bool = True) -> None:
         """Execute one simulation step.
 
         Args:
@@ -295,6 +359,7 @@ class System:
             run_controller: If True, run the MPC controller to update
                 control_input before propagating. If False, propagate using the
                 existing control_input
+            log: If True, append the resulting state to the controller log.
         """
         # Reset the integrated positional states (x, y, psi)
         # This is equivalent to resetting the vehicle model to the origin so we can
@@ -347,7 +412,8 @@ class System:
             self._trajectory.last_pose.quat,
         )
 
-        self._log()
+        if log:
+            self._log()
 
     def _get_reference_in_rig_frame(self) -> Trajectory | None:
         """Transform reference trajectory to current rig frame.
@@ -407,16 +473,18 @@ def create_system(
     log_file: str,
     initial_state: common_pb2.StateAtTime,
     controller_config: ControllerConfig,
+    vehicle_parameters: SingleTrackBicycleModelParameters | None = None,
 ) -> System:
     """Create a System with the specified controller configuration.
 
-    This is a convenience factory that creates the appropriate controller
-    and passes it to System.
+    The configured vehicle model is ready immediately. The MPC is created lazily
+    when the first trajectory command arrives.
 
     Args:
         log_file: Path to CSV log file
         initial_state: Initial vehicle state from gRPC
         controller_config: Full controller configuration.
+        vehicle_parameters: Session override for the configured default vehicle.
 
     Returns:
         System instance with the specified controller
@@ -424,27 +492,21 @@ def create_system(
     Example:
         system = create_system("log.csv", initial_state, ControllerConfig())
     """
-    # Create vehicle model to get parameters for controller
-    vehicle_model = VehicleModel(
-        initial_velocity=np.array(
-            [
-                initial_state.state.linear_velocity.x,
-                initial_state.state.linear_velocity.y,
-            ]
-        ),
-        initial_yaw_rate=initial_state.state.angular_velocity.z,
-    )
+    if vehicle_parameters is None:
+        vehicle_parameters = controller_config.default_vehicle
 
-    controller = mpc_controllers.create(
-        controller_config.mpc_implementation,
-        vehicle_params=vehicle_model.parameters,
-        gains=controller_config.gains,
-        n_horizon=controller_config.n_horizon,
-        dt_mpc=controller_config.dt_mpc,
-    )
+    def create_controller() -> MPCController:
+        return mpc_controllers.create(
+            controller_config.mpc_implementation,
+            vehicle_params=vehicle_parameters,
+            gains=controller_config.gains,
+            n_horizon=controller_config.n_horizon,
+            dt_mpc=controller_config.dt_mpc,
+        )
 
     return System(
         log_file=log_file,
         initial_state_grpc=initial_state,
-        controller=controller,
+        controller_factory=create_controller,
+        vehicle_parameters=vehicle_parameters,
     )

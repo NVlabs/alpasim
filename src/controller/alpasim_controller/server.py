@@ -17,7 +17,12 @@ from alpasim_controller.mpc_controller import ControllerConfig
 from alpasim_controller.system_manager import SystemManager
 from alpasim_grpc import API_VERSION_MESSAGE
 from alpasim_grpc.v0 import common_pb2, controller_pb2, controller_pb2_grpc
+from alpasim_utils.vehicle_parameters import (
+    SingleTrackBicycleModelParameters,
+    vehicle_model_parameters_from_grpc,
+)
 from alpasim_utils.yaml_utils import typed_parse_config
+from omegaconf import OmegaConf
 
 import grpc
 
@@ -45,19 +50,36 @@ class VDCSimService(controller_pb2_grpc.VDCServiceServicer):
         controller_config: ControllerConfig,
     ):
         logger.info(f"VDCServicer initialized logging to: {log_dir}")
-        self._backend = SystemManager(log_dir, controller_config=controller_config)
+        self._backend = SystemManager(log_dir, controller_config)
         self._lock = Lock()
 
     def get_version(self, request: common_pb2.Empty, context: grpc.ServicerContext):
         return construct_version()
 
     def start_session(
-        self, request: common_pb2.SessionRequestStatus, context: grpc.ServicerContext
+        self, request: controller_pb2.VDCSessionRequest, context: grpc.ServicerContext
     ):
         logger.info(f"start_session for session_uuid: {request.session_uuid}")
+        try:
+            vehicle = (
+                vehicle_model_parameters_from_grpc(request.vehicle_model_params)
+                if request.HasField("vehicle_model_params")
+                else None
+            )
+            if vehicle is not None and not isinstance(
+                vehicle, SingleTrackBicycleModelParameters
+            ):
+                raise ValueError("Controller requires single-track bicycle parameters")
+        except ValueError as exc:
+            logger.warning(
+                "Invalid vehicle parameters for session %s",
+                request.session_uuid,
+                exc_info=True,
+            )
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         with self._lock:
-            self._backend.start_session(request.session_uuid)
-        return common_pb2.SessionRequestStatus()
+            self._backend.start_session(request.session_uuid, vehicle)
+            return common_pb2.SessionRequestStatus()
 
     def close_session(
         self,
@@ -133,7 +155,9 @@ if __name__ == "__main__":
         controller_config = ControllerConfig()
         logger.info("No --config provided; using ControllerConfig defaults")
     else:
-        controller_config = typed_parse_config(Path(args.config), ControllerConfig)
+        controller_config = OmegaConf.to_object(
+            typed_parse_config(Path(args.config), ControllerConfig)
+        )
         logger.info("Loaded controller config from %s", args.config)
 
     serve(args.host, args.port, args.log_dir, controller_config)

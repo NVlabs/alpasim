@@ -18,15 +18,14 @@ import csaps
 import numpy as np
 from alpasim_grpc.v0.common_pb2 import AABB as ProtoAABB
 from alpasim_utils.geometry import Pose, Trajectory
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass
 class VehicleConfig:
-    """
-    Dimensions of the vehicle. It matters mostly for collision detection (physics simulation and KPIs)
-    """
+    """Vehicle bounding box in rig coordinates and optional dynamics calibration."""
 
     # Example sedan parameters.
     aabb_x_m: float = 5.393  # length
@@ -40,6 +39,7 @@ class VehicleConfig:
     aabb_x_offset_m: float = -1.3  # rig origin to bounding box rear (y-z) plane
     aabb_y_offset_m: float = 0.0
     aabb_z_offset_m: float = 0.0
+    vehicle_model_parameters: SingleTrackBicycleModelParameters | None = None
 
     def rig_to_aabb_center(self) -> Pose:
         """Return the transform from the DS rig to the centre of the AABB.
@@ -228,12 +228,12 @@ class Rig:
         }
 
         rigs = []
-        for trajectory_idx, trajectory in enumerate(rig_json["rig_trajectories"]):
-            sequence_id: str = trajectory["sequence_id"]
-            rig_timestamps_us = trajectory["T_rig_world_timestamps_us"]
-            rig_poses = trajectory["T_rig_worlds"]
+        for trajectory_idx, rig_record in enumerate(rig_json["rig_trajectories"]):
+            sequence_id: str = rig_record["sequence_id"]
+            rig_timestamps_us = rig_record["T_rig_world_timestamps_us"]
+            rig_poses = rig_record["T_rig_worlds"]
 
-            if "cameras_frame_timestamps_us" not in trajectory:
+            if "cameras_frame_timestamps_us" not in rig_record:
                 raise ValueError(
                     f"Missing cameras_frame_timestamps_us in rig trajectory for {sequence_id=}."
                 )
@@ -244,7 +244,7 @@ class Rig:
             for (
                 unique_camera_id,
                 raw_timestamps,
-            ) in trajectory["cameras_frame_timestamps_us"].items():
+            ) in rig_record["cameras_frame_timestamps_us"].items():
                 if unique_camera_id not in unique_camera_id_to_camera_id:
                     raise ValueError(
                         f"Camera {unique_camera_id!r} in {sequence_id=} is missing "
@@ -268,13 +268,13 @@ class Rig:
                 ]
 
             # parse vehicle config (bbox and ds_to_aabb transform) if available
-            if "rig_bbox" not in trajectory:
+            if "rig_bbox" not in rig_record:
                 vehicle_config = None
                 logger.warning(
                     f"rig_bbox not found in trajectory for {sequence_id=} - likely old artifact format. "
                     "Will apply user override or default."
                 )
-            elif (rig_bbox := trajectory["rig_bbox"]) is None:
+            elif (rig_bbox := rig_record["rig_bbox"]) is None:
                 vehicle_config = None
                 logger.info(
                     f"rig_bbox is null for {sequence_id=}. Will apply user override or default."

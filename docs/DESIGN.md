@@ -21,7 +21,7 @@ An [eval module](/src/eval) runs outside of the main simulation loop and consume
 compute metrics for autonomous driving.
 
 The simulator interfaces with [a driver](/src/driver) - the egovehicle policy network, which is the
-main target of the simulation and creates trajectories to complete the feedback loop. The services
+main target of the simulation and returns trajectories or timed actuator commands to complete the feedback loop. The services
 communicate with a gRPC protocol defined in the [gRPC API](/src/grpc/).
 
 ![Alpasim architecture diagram](/docs/assets/images/alpasim-architecture.png)
@@ -54,7 +54,7 @@ The diagram illustrates the logical flow of the simulation instance
   (pedestrians, vehicles, etc)
 - The world state is also used by the **renderer** to produce camera frames for the ego vehicle
 - Sensor readings are used by the **driver** to make decisions about actuating the ego vehicle
-- The actuation request (planned path) is fed to the **controller**, which models the vehicle
+- The command (planned path or timed actuator setpoints) is fed to the **controller**, which models the vehicle
   controller and dynamics, providing (uncorrected) egomotion
 - Both the actuation of the ego vehicle and actors is passed to **physics** which applies
   constraints such that the vehicles stay on the ground
@@ -76,6 +76,30 @@ their own. The containers can be run in any way the user wishes (on arbitrary mu
 long as the runtime is aware of the addresses and the filesystem mounts contain the necessary files.
 This repository focuses on configuration for running them all jointly on a single machine via
 `docker compose` or with `slurm`.
+
+## Driver commands
+
+A driver answers each `drive` request with one of two commands:
+
+- a **trajectory** in the rig frame, which the controller tracks with its MPC, or
+- **actuation commands**: timed samples of front road-wheel angle (positive left)
+  and longitudinal acceleration at the center of gravity (positive forward).
+
+The controller interpolates actuation samples at absolute simulation timestamps and
+applies them directly to the vehicle model. Actuator lags still apply. With planner
+delay, a previous response can remain in use across controller steps. If its samples
+run out before the selected step ends, the runtime raises an error. See the
+[driver README](/src/driver/README.md) for the model interface.
+
+## Vehicle and controller session configuration
+
+The rig, or a vehicle override such as
+[`vehicle=custom`](/src/wizard/configs/vehicle/custom.yaml), can supply
+`vehicle_model_parameters` (single-track bicycle calibration). The controller uses these
+parameters for both MPC prediction and vehicle simulation. The runtime also sends them
+to the driver so it can compute commands for the same vehicle model.
+When none are supplied the controller uses the `default_vehicle` from its launch YAML and
+the driver receives none.
 
 ## Links to source code
 

@@ -28,11 +28,18 @@ uv run -m benchmark compare results/nonlinear.json results/linear.json
 
 ## Implementation Notes
 
-The controller receives trajectory reference commands, which are possibly delayed, along with state information
+The controller receives trajectory references or timed actuator commands, which are possibly delayed, along with state information
 from the vehicle, which is used to constrain to the road surface. This information is forwarded by a
 `SystemManager` to a `System` (vehicle dynamics + controller) which uses an MPC to compute commanded steering and
 acceleration for the vehicle model, which then propagates the dynamics to the requested time and returns the new
-state.
+state. Timed actuation bypasses MPC and is interpolated directly into the same vehicle
+model. The response reports zero MPC solves for these requests. See
+[driver commands](../../docs/DESIGN.md#driver-commands) for the message and timing contract.
+
+The launch YAML supplies MPC tuning and a default vehicle. A session can supply
+`vehicle_model_params.single_track_bicycle` to set the calibration used by both
+MPC and vehicle propagation.
+See [session configuration](../../docs/DESIGN.md#vehicle-and-controller-session-configuration).
 
 ### Vehicle Model
 
@@ -92,7 +99,7 @@ motion to be computed and then added to the `local` to `rig` transformation.
 
 ### Step Execution
 
-For each time step, the system will:
+For each trajectory-controlled time step, the system will:
 1. Override the current vehicle state (`local` to `rig` transformation and optionally the velocities)
 2. "Drop" a new reference frame whose origin is coincident/aligned with the vehicle
 3. Reset the initial state of the MPC based on the current vehicle state
@@ -116,7 +123,7 @@ problem directly, and SQP is intended to recover most of the nonlinear tracking 
 runtime by warm-starting from the reference trajectory and previous solve.
 
 The desired implementation can be selected via the wizard controller config group
-(e.g. `controller=nonlinear`) or by passing a YAML config via `--config` when running the server standalone.
+(e.g. `controller=nonlinear`) or in the launch YAML for the standalone server.
 
 `System` owns physical coercion: refresh derivatives, align held actuator commands,
 and call the backend's required `reset_warm_start()`, including between MPC ticks.
