@@ -10,7 +10,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from alpasim_driver.main import DriveJob, EgoDriverService
-from alpasim_driver.models.base import DriveCommand, ModelPrediction, PredictionInput
+from alpasim_driver.models.base import (
+    DriveCommand,
+    PredictionInput,
+    TrajectoryPrediction,
+)
 from alpasim_driver.models.trajectory_selection import (
     MIN_OVERLAP_STEPS,
     TrajectorySelectionStrategy,
@@ -258,10 +262,12 @@ class TestSessionPlanHandoff:
                 for t0_us in (1_000_000, 2_000_000)
             ]
 
-        def predict_batch(self, inputs: list[PredictionInput]) -> list[ModelPrediction]:
+        def predict_batch(
+            self, inputs: list[PredictionInput]
+        ) -> list[TrajectoryPrediction]:
             self.seen_previous_plans.extend(inp.previous_plan for inp in inputs)
             return [
-                ModelPrediction(
+                TrajectoryPrediction(
                     plan_positions=np.zeros((1, 0, 3)),
                     plan_rotations=np.zeros((1, 0, 3, 3)),
                     selected_plan=self.plans[len(self.seen_previous_plans) - 1],
@@ -282,6 +288,7 @@ class TestSessionPlanHandoff:
             last_selected_plan=None,
             route=None,
             navigation=None,
+            vehicle_model_params=None,
             frames_trail_request_warned=False,
         )
 

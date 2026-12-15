@@ -9,6 +9,7 @@ from alpasim_controller.mpc_controller import ControllerInput, MPCGains
 from alpasim_controller.mpc_impl import LinearMPC
 from alpasim_controller.vehicle_model import VehicleModel
 from alpasim_utils.geometry import Trajectory
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 
 class TestLinearMPCInit:
@@ -22,7 +23,7 @@ class TestLinearMPCInit:
 
     def test_init_with_params(self):
         """LinearMPC should accept custom vehicle parameters."""
-        params = VehicleModel.Parameters(mass=1800.0)
+        params = SingleTrackBicycleModelParameters(mass=1800.0)
         controller = LinearMPC(vehicle_params=params)
 
         assert controller._vehicle_params.mass == 1800.0

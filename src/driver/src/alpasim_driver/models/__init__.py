@@ -4,19 +4,23 @@
 """Model abstraction layer for trajectory prediction models."""
 
 from .base import (
+    ActuationCommand,
+    ActuationPrediction,
     BaseTrajectoryModel,
     CameraFrame,
     CameraImages,
     DriveCommand,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 
 __all__ = [
+    "ActuationCommand",
+    "ActuationPrediction",
     "BaseTrajectoryModel",
     "CameraFrame",
     "CameraImages",
     "DriveCommand",
-    "ModelPrediction",
+    "TrajectoryPrediction",
     "PredictionInput",
 ]

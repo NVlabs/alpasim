@@ -25,8 +25,8 @@ from .base import (
     BaseTrajectoryModel,
     DriveCommand,
     ModelInputValidationError,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from .trajectory_selection import (
     TrajectorySelectionStrategy,
@@ -201,7 +201,7 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
             "origin": origin,
         }
 
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
         if not prediction_input.ego_pose_history:
             raise ModelInputValidationError("Edge requires ego pose history")
         t0_us = int(prediction_input.ego_pose_history[-1].timestamp_us)
@@ -240,7 +240,7 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
             max_num_distance_points=self._selection.max_num_distance_points,
             skip_first_n_distance_points=self._selection.skip_first_n_distance_points,
         )
-        return ModelPrediction(
+        return TrajectoryPrediction(
             plan_positions=positions,
             plan_rotations=rotations,
             selected_index=selected,

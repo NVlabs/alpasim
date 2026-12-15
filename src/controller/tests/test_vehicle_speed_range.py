@@ -6,6 +6,7 @@
 import numpy as np
 import pytest
 from alpasim_controller.vehicle_model import VehicleModel
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 
 def test_no_jump_crossing_five_metres_per_second():
@@ -196,7 +197,7 @@ def test_standstill_jacobian_preserves_launch_sensitivity(prediction_models):
     ) / epsilon
     np.testing.assert_allclose(np.asarray(b)[:, 1], forward_difference, atol=1e-9)
     assert float(a[3, 3]) == pytest.approx(1.0)
-    tau = VehicleModel.Parameters().acceleration_time_constant
+    tau = SingleTrackBicycleModelParameters().acceleration_time_constant
     assert float(b[3, 1]) == pytest.approx(0.1 - tau * (1 - np.exp(-0.1 / tau)))
 
 

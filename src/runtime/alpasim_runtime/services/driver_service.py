@@ -12,7 +12,7 @@ from contextlib import contextmanager, nullcontext
 from typing import Type
 
 import numpy as np
-from alpasim_grpc.v0.common_pb2 import DynamicState
+from alpasim_grpc.v0.common_pb2 import ActuationCommands, DynamicState
 from alpasim_grpc.v0.egodriver_pb2 import (
     CameraBufferGrant,
     CameraBufferRequest,
@@ -35,6 +35,7 @@ from alpasim_runtime.nav_route import NavInstruction, NavStatus
 from alpasim_runtime.services.service_base import ServiceBase, SessionInfo
 from alpasim_runtime.services.session_configs import DriverSessionConfig
 from alpasim_runtime.telemetry.rpc_wrapper import profiled_rpc_call
+from alpasim_utils.actuation import validate_actuation_commands
 from alpasim_utils.geometry import (
     Polyline,
     Pose,
@@ -115,6 +116,11 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
                 available_cameras=sensorsim_cameras,
                 bounding_box=cfg.ego_aabb.to_grpc(),
                 rig_to_bounding_box=pose_to_grpc(cfg.rig_to_ego_aabb),
+                vehicle_model_params=(
+                    cfg.vehicle_model_parameters.to_grpc()
+                    if cfg.vehicle_model_parameters is not None
+                    else None
+                ),
             ),
         )
 
@@ -354,11 +360,11 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
 
     async def drive(
         self, time_now_us: int, time_query_us: int, renderer_data: bytes | None
-    ) -> tuple[Trajectory, bool]:
+    ) -> tuple[Trajectory | ActuationCommands, bool]:
         """Request a drive decision for the current session.
 
         Returns:
-            Tuple of trajectory and termination flag.
+            Selected command and termination flag. Termination needs no command.
         """
         session_info = self._require_session_info()
         request = DriveRequest(
@@ -408,5 +414,17 @@ class DriverService(ServiceBase[EgodriverServiceStub]):
 
         await session_info.broadcaster.broadcast(LogEntry(driver_return=response))
 
-        trajectory = trajectory_from_grpc(response.trajectory)
-        return trajectory, response.terminate_session
+        if response.terminate_session:
+            return Trajectory.create_empty(), True
+        command = response.WhichOneof("command")
+        if command == "actuation_commands":
+            validate_actuation_commands(
+                response.actuation_commands, time_now_us, time_query_us
+            )
+            return response.actuation_commands, False
+        elif command == "trajectory":
+            return trajectory_from_grpc(response.trajectory), False
+        else:
+            raise ValueError(
+                "Driver response must select a trajectory or actuation command"
+            )

@@ -1,5 +1,5 @@
 [build-system]
-requires = [ "hatchling>=1.26", "grpcio-tools", "protobuf>=4.0.0,<5.0.0", "setuptools<82" ]
+requires = [ "hatchling>=1.26", "grpcio-tools", "protobuf>=4.22.0,<5.0.0", "setuptools<82" ]
 build-backend = "hatchling.build"
 
 [project]
@@ -12,7 +12,7 @@ dependencies = [
   "grpcio-tools",
   "setuptools<82",  # pkg_resources removed in v82; grpcio-tools still imports it
   "dataclasses-json>=0.6.7",
-  "protobuf>=4.0.0,<5.0.0",
+  "protobuf>=4.22.0,<5.0.0",
   "numpy",
   "pytest",
   "pytest-asyncio",

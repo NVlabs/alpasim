@@ -16,7 +16,6 @@ from pathlib import Path
 
 from alpasim_controller.mpc_controller import ControllerConfig
 from alpasim_controller.system_manager import SystemManager
-from alpasim_controller.vehicle_model import VehicleModel
 from alpasim_grpc.v0 import common_pb2, controller_pb2
 
 from .trajectories import ReferenceTrajectory, TrajectoryGenerator, TrajectoryPoint
@@ -347,16 +346,14 @@ class BenchmarkRunner:
 
     def _run_simulation(self, trajectory: ReferenceTrajectory) -> SimulationResult:
         """Run a single closed-loop simulation."""
-        system_manager = SystemManager(
-            str(self.log_dir), controller_config=self.controller_config
-        )
+        system_manager = SystemManager(str(self.log_dir), self.controller_config)
         system_manager.start_session(self.SESSION_UUID)
 
         iterations = []
         sim_start_time = time.perf_counter()
         previous_acceleration_cmd: float | None = None
         previous_curvature: float | None = None
-        wheelbase = VehicleModel.Parameters().wheelbase
+        wheelbase = self.controller_config.default_vehicle.wheelbase
 
         # Initialize state at trajectory start
         state = common_pb2.StateAtTime()

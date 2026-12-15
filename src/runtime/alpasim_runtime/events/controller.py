@@ -10,10 +10,12 @@ estimated state to StepContext.
 from __future__ import annotations
 
 import numpy as np
+from alpasim_grpc.v0.common_pb2 import ActuationCommands
 from alpasim_runtime.events.base import EventPriority, EventQueue, RecurringEvent
 from alpasim_runtime.events.force_gt_utils import controller_reference_trajectory
 from alpasim_runtime.events.state import RolloutState, ServiceBundle
 from alpasim_utils import geometry
+from alpasim_utils.actuation import validate_actuation_commands
 
 
 class ControllerEvent(RecurringEvent):
@@ -39,9 +41,7 @@ class ControllerEvent(RecurringEvent):
         assert (
             ctx.step_start_us == self.timestamp_us
         ), f"StepContext timestamp mismatch: {ctx.step_start_us} != {self.timestamp_us}"
-        assert (
-            ctx.driver_trajectory is not None
-        ), "driver_trajectory not set by PolicyEvent"
+        assert ctx.driver_command is not None, "driver_command not set by PolicyEvent"
 
         # --- Controller + vehicle model ---
         ctx.ego_true, ctx.ego_estimated = await self._run_controller(state)
@@ -67,8 +67,8 @@ class ControllerEvent(RecurringEvent):
             and step_start_us == state.unbound.closed_loop_start_us
         )
         coerce_dynamic_state = force_gt or handoff
-        reference_trajectory_of_rig_in_local = ctx.driver_trajectory
-        assert reference_trajectory_of_rig_in_local is not None
+        reference_command = ctx.driver_command
+        assert reference_command is not None
 
         pose_local_to_rig = state.ego_trajectory.last_pose
 
@@ -88,13 +88,17 @@ class ControllerEvent(RecurringEvent):
                     f"trajectory_range={fallback_range_us}"
                 )
 
-            reference_trajectory_of_rig_in_local = controller_reference_trajectory(
+            reference_command = controller_reference_trajectory(
                 state.force_gt_trajectory,
                 step_start_us,
                 state.unbound.control_timestep_us,
             )
         else:
-            fallback_trajectory_local_to_rig = reference_trajectory_of_rig_in_local
+            fallback_trajectory_local_to_rig = (
+                None
+                if isinstance(reference_command, ActuationCommands)
+                else reference_command
+            )
 
         if coerce_dynamic_state:
             if state.force_gt_dynamics is None:
@@ -122,16 +126,19 @@ class ControllerEvent(RecurringEvent):
             rig_angular_velocity_in_rig = 2.0 * pose_rig0_to_rig1.quat[0:3] / dt
             rig_linear_acceleration_in_rig = np.zeros(3, dtype=np.float64)
 
-        pose_local_to_rig_at_reference_start = state.ego_trajectory.interpolate_pose(
-            int(reference_trajectory_of_rig_in_local.timestamps_us[0])
-        )
-        planner_delay_buffer.add(
-            reference_trajectory_of_rig_in_local.transform(
+        if not isinstance(reference_command, ActuationCommands):
+            pose_local_to_rig_at_reference_start = (
+                state.ego_trajectory.interpolate_pose(
+                    int(reference_command.timestamps_us[0])
+                )
+            )
+            reference_command = reference_command.transform(
                 pose_local_to_rig_at_reference_start.inverse()
-            ),
-            step_start_us,
-        )
-        rig_reference_trajectory = planner_delay_buffer.at(step_start_us)
+            )
+        planner_delay_buffer.add(reference_command, step_start_us)
+        command = planner_delay_buffer.at(step_start_us)
+        if isinstance(command, ActuationCommands):
+            validate_actuation_commands(command, step_start_us, target_time_us)
 
         propagated_states = await controller.run_controller_and_vehicle(
             now_us=step_start_us,
@@ -139,7 +146,7 @@ class ControllerEvent(RecurringEvent):
             rig_linear_velocity_in_rig=rig_linear_velocity_in_rig,
             rig_angular_velocity_in_rig=rig_angular_velocity_in_rig,
             rig_linear_acceleration_in_rig=rig_linear_acceleration_in_rig,
-            rig_reference_trajectory_in_rig=rig_reference_trajectory,
+            command=command,
             future_us=target_time_us,
             force_gt=force_gt,
             coerce_dynamic_state=coerce_dynamic_state,

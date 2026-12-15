@@ -53,6 +53,7 @@ from alpasim_runtime.services.frame_quality_service import FrameQualityService
 from alpasim_runtime.services.physics_service import PhysicsService
 from alpasim_runtime.services.renderer import RendererService
 from alpasim_runtime.services.session_configs import (
+    ControllerSessionConfig,
     DriverSessionConfig,
     FrameQualitySessionConfig,
     RendererSessionConfig,
@@ -616,13 +617,23 @@ class EventBasedRollout:
                 )
             )
 
-            for service in [self.physics, self.controller]:
-                await async_stack.enter_async_context(
-                    service.rollout_session(
-                        uuid=str(self.unbound.rollout_uuid),
-                        broadcaster=self.broadcaster,
-                    )
+            await async_stack.enter_async_context(
+                self.physics.rollout_session(
+                    uuid=str(self.unbound.rollout_uuid), broadcaster=self.broadcaster
                 )
+            )
+            vehicle_model_parameters = (
+                self.unbound.vehicle_config.vehicle_model_parameters
+            )
+            await async_stack.enter_async_context(
+                self.controller.rollout_session(
+                    uuid=str(self.unbound.rollout_uuid),
+                    broadcaster=self.broadcaster,
+                    session_config=ControllerSessionConfig(
+                        vehicle_model_parameters=vehicle_model_parameters
+                    ),
+                )
+            )
 
             if self._frame_quality_enabled:
                 quality_config = self.eval_config.scorers.frame_quality
@@ -660,6 +671,7 @@ class EventBasedRollout:
                         rig_to_ego_aabb=(self.unbound.transform_ego_coords_ds_to_aabb),
                         scene_key=self.unbound.scene.scene_key,
                         random_seed=self.unbound.session_seed or None,
+                        vehicle_model_parameters=vehicle_model_parameters,
                     ),
                 )
             )

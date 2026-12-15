@@ -44,13 +44,13 @@ async def test_delayed_plan_keeps_first_waypoint_frame(
             step_start_us=timestamp,
             target_time_us=timestamp + 100_000,
             force_gt=False,
-            driver_trajectory=plans[index],
+            driver_command=plans[index],
         )
         await event._run_controller(rollout_state)
         request = mock_controller.run_controller_and_vehicle.call_args.kwargs
         selected_plan = plans[0 if delay_us else index]
         anchor = seeded_ego.interpolate_pose(int(selected_plan.timestamps_us[0]))
-        observed_in_local = request["rig_reference_trajectory_in_rig"].transform(anchor)
+        observed_in_local = request["command"].transform(anchor)
         np.testing.assert_allclose(
             observed_in_local.positions,
             selected_plan.positions,
@@ -80,7 +80,7 @@ async def test_reference_anchor_must_be_in_ego_history(
         step_start_us=100_000,
         target_time_us=200_000,
         force_gt=False,
-        driver_trajectory=simple_trajectory.clip(first_timestamp_us, 1_000_000),
+        driver_command=simple_trajectory.clip(first_timestamp_us, 1_000_000),
     )
     event = ControllerEvent(100_000, 100_000, service_bundle)
     with pytest.raises(ValueError, match="Interpolation timestamp .* outside range"):

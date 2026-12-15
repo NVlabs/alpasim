@@ -24,6 +24,7 @@ from pathlib import Path
 
 from alpasim_controller.mpc_controller import ControllerConfig
 from alpasim_utils.yaml_utils import typed_parse_config
+from omegaconf import OmegaConf
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -43,7 +44,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.config is None:
         controller_config = ControllerConfig()
     else:
-        controller_config = typed_parse_config(Path(args.config), ControllerConfig)
+        controller_config = OmegaConf.to_object(
+            typed_parse_config(Path(args.config), ControllerConfig)
+        )
 
     trajectories = None
     if args.trajectory_catalog:

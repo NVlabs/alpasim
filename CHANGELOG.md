@@ -2,6 +2,14 @@
 This document lists major updates which change UX and require adaptation.
 It should be sorted by date (more recent on top) and link to MRs which introduce the changes.
 
+## Driver actuation, online-map scoring and Slurm deployment (15.12.26)
+
+- Drivers can return acceleration and front-wheel steering commands. Custom
+  trajectory drivers that import `ModelPrediction` must switch to `TrajectoryPrediction`.
+- Online-map scoring ends at the last map snapshot. A rollout that continues
+  beyond that snapshot can still receive a scene score.
+- The new `deploy=slurm` preset supports clusters using Pyxis and Enroot.
+
 ## Scenario rules and rollout scoring (11.12.26)
 
 - Enable `scenario_rules=public` to score reviewed stop signs, traffic signals

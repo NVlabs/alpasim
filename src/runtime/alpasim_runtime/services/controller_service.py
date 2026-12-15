@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Type
 
 import numpy as np
-from alpasim_grpc.v0.common_pb2 import DynamicState, Vec3
+from alpasim_grpc.v0.common_pb2 import ActuationCommands, DynamicState, Vec3
 from alpasim_grpc.v0.controller_pb2 import (
     RunControllerAndVehicleModelRequest,
     VDCSessionCloseRequest,
@@ -19,6 +19,7 @@ from alpasim_grpc.v0.controller_pb2 import (
 from alpasim_grpc.v0.controller_pb2_grpc import VDCServiceStub
 from alpasim_grpc.v0.logging_pb2 import LogEntry
 from alpasim_runtime.services.service_base import ServiceBase, SessionInfo
+from alpasim_runtime.services.session_configs import ControllerSessionConfig
 from alpasim_runtime.telemetry.rpc_wrapper import profiled_rpc_call
 from alpasim_utils.geometry import (
     Pose,
@@ -57,7 +58,7 @@ class ControllerService(ServiceBase[VDCServiceStub]):
         rig_linear_velocity_in_rig: np.ndarray,
         rig_angular_velocity_in_rig: np.ndarray,
         rig_linear_acceleration_in_rig: np.ndarray,
-        rig_reference_trajectory_in_rig: Trajectory,
+        command: Trajectory | ActuationCommands,
         future_us: int,
         coerce_dynamic_state: bool,
         pose_reporting_interval_us: int = 0,
@@ -90,9 +91,10 @@ class ControllerService(ServiceBase[VDCServiceStub]):
             )
         )
 
-        request.planned_trajectory_in_rig.CopyFrom(
-            trajectory_to_grpc(rig_reference_trajectory_in_rig)
-        )
+        if isinstance(command, ActuationCommands):
+            request.actuation_commands.CopyFrom(command)
+        else:
+            request.planned_trajectory_in_rig.CopyFrom(trajectory_to_grpc(command))
 
         request.future_time_us = future_us
 
@@ -103,7 +105,18 @@ class ControllerService(ServiceBase[VDCServiceStub]):
     async def _initialize_session(self, session_info: SessionInfo) -> None:
         """Initialize a controller service session."""
         if self.stub:
+            config = session_info.session_config
             request = VDCSessionRequest(session_uuid=session_info.uuid)
+            if config is not None:
+                if not isinstance(config, ControllerSessionConfig):
+                    raise TypeError("Expected ControllerSessionConfig")
+                if config.vehicle_model_parameters is not None:
+                    request.vehicle_model_params.CopyFrom(
+                        config.vehicle_model_parameters.to_grpc()
+                    )
+            await session_info.broadcaster.broadcast(
+                LogEntry(controller_session_request=request)
+            )
             await profiled_rpc_call(
                 "start_session", "controller", self.stub.start_session, request
             )
@@ -136,7 +149,7 @@ class ControllerService(ServiceBase[VDCServiceStub]):
     @staticmethod
     def _ensure_intermediates(
         propagated_states: list[PropagatedPosesAtTime],
-        fallback_trajectory_local_to_rig: Trajectory,
+        fallback_trajectory_local_to_rig: Trajectory | None,
         now_us: int,
         future_us: int,
         pose_reporting_interval_us: int,
@@ -162,6 +175,10 @@ class ControllerService(ServiceBase[VDCServiceStub]):
 
         has_intermediates = len(propagated_states) > 1
         if not has_intermediates and expected_intermediate_timestamps:
+            if fallback_trajectory_local_to_rig is None:
+                raise ValueError(
+                    "Actuation controller did not return requested intermediate states"
+                )
             logger.debug(
                 "Generating %d intermediate states by interpolation",
                 len(expected_intermediate_timestamps),
@@ -193,11 +210,11 @@ class ControllerService(ServiceBase[VDCServiceStub]):
         rig_linear_velocity_in_rig: np.ndarray,
         rig_angular_velocity_in_rig: np.ndarray,
         rig_linear_acceleration_in_rig: np.ndarray,
-        rig_reference_trajectory_in_rig: Trajectory,
+        command: Trajectory | ActuationCommands,
         future_us: int,
         force_gt: bool,
         coerce_dynamic_state: bool,
-        fallback_trajectory_local_to_rig: Trajectory,
+        fallback_trajectory_local_to_rig: Trajectory | None,
         pose_reporting_interval_us: int = 0,
     ) -> list[PropagatedPosesAtTime]:
         """Run controller and vehicle model to propagate the ego pose to *future_us*.
@@ -208,7 +225,7 @@ class ControllerService(ServiceBase[VDCServiceStub]):
             rig_linear_velocity_in_rig: Linear velocity vector in rig frame.
             rig_angular_velocity_in_rig: Angular velocity vector in rig frame.
             rig_linear_acceleration_in_rig: Linear acceleration vector in rig frame.
-            rig_reference_trajectory_in_rig: Planned reference trajectory in rig frame.
+            command: Reference trajectory in rig frame, or timed actuator commands.
             future_us: Target timestamp to propagate to.
             force_gt: If True, replace propagated poses with the ground-truth fallback.
             coerce_dynamic_state: If True, initialize controller dynamics from the
@@ -223,6 +240,15 @@ class ControllerService(ServiceBase[VDCServiceStub]):
             is the final state at future_us; preceding elements are intermediates.
         """
         session_info = self._require_session_info()
+
+        is_actuation = isinstance(command, ActuationCommands)
+        if is_actuation:
+            if self.skip or force_gt:
+                raise ValueError(
+                    "Actuation commands require active vehicle propagation"
+                )
+        if (self.skip or force_gt) and fallback_trajectory_local_to_rig is None:
+            raise ValueError("Skip and force-GT modes require a fallback trajectory")
 
         # Skip expensive gRPC request construction when in skip mode
         if self.skip:
@@ -254,7 +280,7 @@ class ControllerService(ServiceBase[VDCServiceStub]):
             rig_linear_velocity_in_rig=rig_linear_velocity_in_rig,
             rig_angular_velocity_in_rig=rig_angular_velocity_in_rig,
             rig_linear_acceleration_in_rig=rig_linear_acceleration_in_rig,
-            rig_reference_trajectory_in_rig=rig_reference_trajectory_in_rig,
+            command=command,
             future_us=future_us,
             coerce_dynamic_state=coerce_dynamic_state,
             pose_reporting_interval_us=pose_reporting_interval_us,
@@ -300,6 +326,10 @@ class ControllerService(ServiceBase[VDCServiceStub]):
                 )
                 for s in response.states
             ]
+        elif is_actuation:
+            raise ValueError(
+                "Actuation controller response contains no propagated states"
+            )
         else:  # Deprecated path: read from deprecated fields
             result = [
                 PropagatedPosesAtTime(

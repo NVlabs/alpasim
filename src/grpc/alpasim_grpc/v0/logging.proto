@@ -133,5 +133,6 @@ message LogEntry {
         egodriver.NavigationInstruction navigation_instruction = 33;
         nurec.grpc.protos.sensorsim.CameraRenderRequest camera_render_request = 34;
         nurec.grpc.protos.sensorsim.BatchCameraRenderRequest batch_camera_render_request = 35;
+        controller.VDCSessionRequest controller_session_request = 36;
     }
 }

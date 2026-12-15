@@ -15,9 +15,15 @@ from alpasim_grpc.v0.sensorsim_pb2 import AvailableCamerasReturn
 from alpasim_utils.geometry import Pose, Trajectory
 from alpasim_utils.scenario import AABB, TrafficObjects
 from alpasim_utils.scene_data_source import SceneDataSource
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 if TYPE_CHECKING:
     from alpasim_runtime.types import RuntimeCamera
+
+
+@dataclass(frozen=True)
+class ControllerSessionConfig:
+    vehicle_model_parameters: SingleTrackBicycleModelParameters | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +36,7 @@ class DriverSessionConfig:
     scene_key: str
     # Session seed for the driver session; None ⇒ the service picks a random one.
     random_seed: int | None = None
+    vehicle_model_parameters: SingleTrackBicycleModelParameters | None = None
 
 
 @dataclass(frozen=True)

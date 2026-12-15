@@ -53,7 +53,7 @@ def test_edge_preset_provides_six_cameras_history_and_shared_image(monkeypatch):
     assert cfg.runtime.simulation_config.n_rollouts == 1
 
 
-@pytest.mark.parametrize("deployment", ["iad", "ord"])
+@pytest.mark.parametrize("deployment", ["iad", "ord", "lambda"])
 def test_edge_preserves_deployment_offline_environment(deployment):
     pytest.importorskip("alpasim_internal.configs")
     with initialize_config_dir(
@@ -71,6 +71,28 @@ def test_edge_preserves_deployment_offline_environment(deployment):
     assert "HF_HUB_OFFLINE=1" in cfg.services.driver.environments
     assert "TRANSFORMERS_OFFLINE=1" in cfg.services.driver.environments
     assert "HF_HOME=/root/.cache/huggingface" in cfg.services.driver.environments
+
+
+def test_slurm_deploy_uses_enroot_offline_driver_and_thread_caps(monkeypatch):
+    Plugins.instance()
+    monkeypatch.setattr(alpasim_config_discovery, "entry_points", lambda **kwargs: [])
+    with initialize_config_dir(
+        config_dir=str(Path(__file__).parents[1] / "configs"), version_base="1.3"
+    ):
+        cfg = compose(
+            config_name="base_config",
+            overrides=[
+                "deploy=slurm",
+                "defines.filesystem=/shared/alpasim",
+                "topology=1gpu",
+                "driver=alpamayo2_edge",
+                "wizard.log_dir=/tmp/edge-slurm-config-test",
+            ],
+        )
+    assert cfg.wizard.run_method.name == "SLURM_ENROOT"
+    assert cfg.defines.hf_cache == "/shared/alpasim/huggingface"
+    assert "HF_HUB_OFFLINE=1" in cfg.services.driver.environments
+    assert "OPENBLAS_NUM_THREADS=4" in cfg.services.runtime.environments
 
 
 def test_edge_download_menu_uses_the_driver_checkpoint(tmp_path):

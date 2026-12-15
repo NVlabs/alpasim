@@ -10,34 +10,30 @@ import numpy as np
 from alpasim_controller.mpc_controller import ControllerConfig
 from alpasim_controller.system import System, create_system
 from alpasim_grpc.v0 import common_pb2, controller_pb2
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 
 class SystemManager:
-    """Manages multiple vehicle dynamics and control systems.
+    """Manages vehicle dynamics and control systems for active sessions."""
 
-    Args:
-        log_dir: Directory for controller log files.
-        controller_config: Full controller configuration.
-    """
+    def __init__(self, log_dir: str, config: ControllerConfig):
+        """Initialize the session manager.
 
-    def __init__(
-        self,
-        log_dir: str,
-        controller_config: ControllerConfig,
-    ):
+        Args:
+            log_dir: Directory for per-session controller CSV logs.
+            config: Shared MPC settings and the default vehicle parameters used
+                when a session omits its own.
+        """
+        self._config = config
         self._log_dir = log_dir
-        # Registered sessions (session_uuid -> System or None if not yet initialized)
-        self._sessions: dict[str, System | None] = {}
-        self._controller_config = controller_config
+        # Registered sessions (session_uuid -> parameters until first propagation, then System)
+        self._sessions: dict[str, System | SingleTrackBicycleModelParameters] = {}
 
-        logging.info(
-            "SystemManager using %s MPC (n_horizon=%d, dt_mpc=%.4f)",
-            self._controller_config.mpc_implementation,
-            self._controller_config.n_horizon,
-            self._controller_config.dt_mpc,
-        )
-
-    def start_session(self, session_uuid: str) -> None:
+    def start_session(
+        self,
+        session_uuid: str,
+        vehicle: SingleTrackBicycleModelParameters | None = None,
+    ) -> None:
         """Register a new session.
 
         The actual System is created lazily on the first run_controller_and_vehicle
@@ -46,7 +42,9 @@ class SystemManager:
         if session_uuid in self._sessions:
             raise KeyError(f"Session {session_uuid} already exists")
         logging.info(f"Registering session: {session_uuid}")
-        self._sessions[session_uuid] = None  # Placeholder until first run
+        self._sessions[session_uuid] = (
+            vehicle if vehicle is not None else self._config.default_vehicle
+        )
 
     def close_session(
         self, request: controller_pb2.VDCSessionCloseRequest
@@ -57,7 +55,7 @@ class SystemManager:
             raise KeyError(f"Session {session_uuid} does not exist")
 
         system = self._sessions[session_uuid]
-        if system is not None:
+        if isinstance(system, System):
             logging.info(f"Closing session: {session_uuid}")
         else:
             logging.warning(
@@ -67,17 +65,21 @@ class SystemManager:
         return common_pb2.Empty()
 
     def _create_system(
-        self, session_uuid: str, state: common_pb2.StateAtTime
+        self,
+        session_uuid: str,
+        state: common_pb2.StateAtTime,
+        vehicle: SingleTrackBicycleModelParameters,
     ) -> System:
         """Create a new System for a session."""
         logging.info(
-            f"Creating system for session_uuid: {session_uuid} "
-            f"(mpc: {self._controller_config.mpc_implementation})"
+            f"Creating vehicle system for session_uuid: {session_uuid} "
+            f"(trajectory MPC backend: {self._config.mpc_implementation})"
         )
         system = create_system(
             log_file=f"{self._log_dir}/alpasim_controller_{session_uuid}.csv",
             initial_state=state,
-            controller_config=self._controller_config,
+            controller_config=self._config,
+            vehicle_parameters=vehicle,
         )
         self._sessions[session_uuid] = system
         return system
@@ -98,9 +100,9 @@ class SystemManager:
             )
 
         system = self._sessions[session_uuid]
-        if system is None:
+        if isinstance(system, SingleTrackBicycleModelParameters):
             # First call for this session - create the system now
-            system = self._create_system(session_uuid, request.state)
+            system = self._create_system(session_uuid, request.state, system)
 
         return system.run_controller_and_vehicle_model(request)
 
@@ -109,7 +111,7 @@ class SystemManager:
         if session_uuid not in self._sessions:
             raise KeyError(f"Session {session_uuid} does not exist")
         system = self._sessions[session_uuid]
-        if system is None:
+        if isinstance(system, SingleTrackBicycleModelParameters):
             raise ValueError(f"Session {session_uuid} has not run yet")
         return system.current_control_input
 
@@ -118,6 +120,6 @@ class SystemManager:
         if session_uuid not in self._sessions:
             raise KeyError(f"Session {session_uuid} does not exist")
         system = self._sessions[session_uuid]
-        if system is None:
+        if isinstance(system, SingleTrackBicycleModelParameters):
             raise ValueError(f"Session {session_uuid} has not run yet")
         return system.last_controller_status

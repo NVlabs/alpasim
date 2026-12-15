@@ -23,6 +23,7 @@ from eval.aggregation.processing import (
     aggregate_over_clips,
     get_avg_dist_between_incidents,
 )
+from eval.online_map import SelectionReason
 from eval.schema import SceneScoreConfig
 
 
@@ -35,6 +36,21 @@ def _with_unknown_offroad(df: pl.DataFrame, unknown: pl.Expr) -> pl.DataFrame:
     )
 
 
+def _with_selection_reason(df: pl.DataFrame, reason: SelectionReason) -> pl.DataFrame:
+    """Add the online-map selection series: ``reason`` at every unknown off-road step."""
+    reasons = df.filter(pl.col("name") == "offroad").with_columns(
+        pl.lit("online_map_selection_reason").alias("name"),
+        pl.lit("last").alias("time_aggregation"),
+        pl.lit(False).alias("invalid_is_unknown"),
+        pl.when(pl.col("valid"))
+        .then(float(SelectionReason.SELECTED))
+        .otherwise(float(reason))
+        .alias("values"),
+        pl.lit(True).alias("valid"),
+    )
+    return pl.concat([df, reasons])
+
+
 @pytest.mark.parametrize("all_unknown", [False, True])
 def test_unknown_steps_exclude_rollouts_and_are_reported(
     unified_metrics_df, tmp_path, all_unknown
@@ -44,14 +60,7 @@ def test_unknown_steps_exclude_rollouts_and_are_reported(
         (pl.col("timestamps_us") == 1000)
         & (pl.lit(all_unknown) | (pl.col("rollout_id") == "rollout1")),
     )
-    reasons = metrics.filter(pl.col("name") == "offroad").with_columns(
-        pl.lit("online_map_selection_reason").alias("name"),
-        pl.lit("last").alias("time_aggregation"),
-        pl.lit(False).alias("invalid_is_unknown"),
-        pl.when(pl.col("valid")).then(0.0).otherwise(5.0).alias("values"),
-        pl.lit(True).alias("valid"),
-    )
-    frame = pl.concat([metrics, reasons])
+    frame = _with_selection_reason(metrics, SelectionReason.UNOBSERVED)
     result = aggregate_and_write_metrics_results_txt(
         frame,
         output_path=str(tmp_path),
@@ -92,6 +101,17 @@ def test_unknown_steps_in_warmup_do_not_exclude_rollouts(unified_metrics_df):
     )
     result = aggregate_and_write_metrics_results_txt(frame)
     assert result.df_wide_avg_t.height == 8
+
+
+def test_window_ends_at_the_online_maps_last_snapshot(unified_metrics_df):
+    """A rollout that runs past the online map's time range keeps its score."""
+    frame = _with_selection_reason(
+        _with_unknown_offroad(unified_metrics_df, pl.col("timestamps_us") == 3000),
+        SelectionReason.TIME,
+    )
+    result = aggregate_and_write_metrics_results_txt(frame)
+    assert result.df_wide_avg_t.height == 8
+    assert set(result.df_wide_modified["timestamps_us"]) == {1000, 2000}
 
 
 # Fixtures for commonly used dataframes

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 # Trivial comment to trigger CI build-services (for test-slurm dependency).
 [project]
 name = "alpasim-runtime"
-version = "4.19.0"
+version = "4.22.0"
 description = "Runtime of the Alpamayo Sim"
 requires-python = ">=3.11,<3.13"
 authors = [{name = "Michal Tyszkiewicz", email = "mtyszkiewicz@nvidia.com"}]
@@ -38,7 +38,11 @@ dependencies = [
     "pyyaml>=6.0.2",
 ]
 
+[dependency-groups]
+dev = ["alpasim-controller"]  # Closed-loop driver/controller integration tests
+
 [tool.uv.sources]
+alpasim-controller = {workspace = true}
 alpasim-eval = {workspace = true}
 alpasim-grpc = {workspace = true}
 alpasim-utils = {workspace = true}

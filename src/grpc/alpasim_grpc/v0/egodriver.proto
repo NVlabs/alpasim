@@ -54,6 +54,9 @@ message DriveSessionRequest {
             // an active rig->bounding-box transform and uses the same rig frame
             // as each available camera's rig_to_camera transform.
             common.Pose rig_to_bounding_box = 5;
+
+            // Optional physical calibration shared with the vehicle simulation.
+            common.VehicleModelParams vehicle_model_params = 6;
         }
 
         VehicleDefinition vehicle = 1;
@@ -228,8 +231,15 @@ message DriveRequest {
 }
 
 message DriveResponse {
-    // The drive_response trajectory stores the active transform local->rig_est produced by the driver (see CONTRIBUTING.md, "Coordinate Systems").
-    common.Trajectory trajectory = 2;
+    oneof command {
+        // Active transforms local->rig_est (see CONTRIBUTING.md, "Coordinate Systems").
+        // Keep field 2 so trajectory-only drivers remain wire-compatible.
+        common.Trajectory trajectory = 2;
+        // Use absolute simulation timestamps. Cover at least the driver call interval
+        // [time_now_us, time_query_us]. Allow for planner delay by extending the
+        // sequence through the last controller step before a newer response can be used.
+        common.ActuationCommands actuation_commands = 5;
+    }
     message DebugInfo {
         // for iteration speed, the implementer of egodriver can choose to log arbitrary binary messages
         // for which they write their own (de)serialization. Once proven to be useful they may be

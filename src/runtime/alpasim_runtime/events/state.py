@@ -13,6 +13,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Coroutine
 
+from alpasim_grpc.v0.common_pb2 import ActuationCommands
 from alpasim_grpc.v0.traffic_pb2 import TrafficReturn
 from alpasim_runtime.broadcaster import MessageBroadcaster
 from alpasim_runtime.delay_buffer import DelayBuffer
@@ -62,8 +63,8 @@ class StepContext:
     force_gt: bool = False
 
     # PolicyEvent → ControllerEvent
-    # Driver output transformed to the true local frame.
-    driver_trajectory: geometry.Trajectory | None = None
+    # Trajectory in the true local frame, or frame-independent actuator commands.
+    driver_command: geometry.Trajectory | ActuationCommands | None = None
 
     # ControllerEvent → PhysicsEvent(EGO) + StepEvent
     # True ego state from controller (poses + dynamics).

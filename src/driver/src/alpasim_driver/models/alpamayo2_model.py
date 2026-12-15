@@ -37,8 +37,8 @@ from .base import (
     CameraImages,
     DriveCommand,
     ModelInputValidationError,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from .trajectory_selection import (
     TrajectorySelectionStrategy,
@@ -324,7 +324,7 @@ class Alpamayo2Model(BaseTrajectoryModel):
     # Main prediction
     # ------------------------------------------------------------------
 
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
         """Generate a single trajectory prediction from cameras and ego history."""
         if self._force_determinism:
             torch.manual_seed(prediction_input.inference_seed)
@@ -404,7 +404,7 @@ class Alpamayo2Model(BaseTrajectoryModel):
             reasoning_text = str(extra["cot"][0, 0, select_ix])
             logger.info("Alpamayo2Model Chain-of-Causation: %s", reasoning_text)
 
-        return ModelPrediction(
+        return TrajectoryPrediction(
             plan_positions=plan_positions,
             plan_rotations=plan_rotations,
             selected_index=select_ix,

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any, NamedTuple
@@ -13,6 +14,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import torch
 from alpasim_utils.geometry import Pose, Trajectory
+from alpasim_utils.vehicle_parameters import VehicleModelParameters
 
 
 class DriveCommand(IntEnum):
@@ -66,11 +68,13 @@ class PredictionInput:
     # Latest turn-by-turn instruction submitted for this session.  None until
     # the first one arrives, and for scenarios that run without navigation.
     navigation: Any | None  # NavigationInstruction
+    # Physical calibration supplied at session startup for this vehicle.
+    vehicle_model_params: VehicleModelParameters | None = None
 
 
 @dataclass
-class ModelPrediction:
-    """Unified model output.
+class TrajectoryPrediction:
+    """Predicted waypoint trajectories in the rig frame.
 
     Waypoints are full 6-DoF poses in the rig frame.  Models that sample a
     single trajectory report it as the only plan.
@@ -107,7 +111,7 @@ class ModelPrediction:
     @classmethod
     def from_planar(
         cls, trajectory_xy: np.ndarray, headings: np.ndarray
-    ) -> ModelPrediction:
+    ) -> TrajectoryPrediction:
         """Build a single-plan prediction from a ground-plane trajectory.
 
         Args:
@@ -136,12 +140,33 @@ class ModelPrediction:
         )
 
 
+@dataclass(frozen=True)
+class ActuationCommand:
+    """Actuator setpoints at a microsecond offset from the start of the driver call."""
+
+    time_offset_us: int
+    acceleration_mps2: float
+    front_steering_angle_rad: float
+
+
+@dataclass
+class ActuationPrediction:
+    """Timed actuator setpoints in place of a waypoint prediction.
+
+    The driver service converts command offsets to absolute simulation timestamps.
+    The vehicle model applies actuator lags and bypasses trajectory MPC.
+    """
+
+    commands: Sequence[ActuationCommand]
+    reasoning_text: str | None = None
+
+
 class ModelInputValidationError(ValueError):
     """Raised when model inputs fail a precondition checked before inference."""
 
 
 class BaseTrajectoryModel(ABC):
-    """Abstract base class for trajectory prediction models.
+    """Model interface for waypoint predictions or timed actuator commands.
 
     Models receive raw camera images and handle all preprocessing internally:
     - Validate received images (camera names, dimensions)
@@ -253,7 +278,9 @@ class BaseTrajectoryModel(ABC):
         pass
 
     @abstractmethod
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(
+        self, prediction_input: PredictionInput
+    ) -> TrajectoryPrediction | ActuationPrediction:
         """Generate trajectory prediction for a single input.
 
         Args:
@@ -261,11 +288,12 @@ class BaseTrajectoryModel(ABC):
                 :class:`PredictionInput` for field descriptions.
 
         Returns:
-            ModelPrediction with waypoint poses in rig frame coordinates
+            TrajectoryPrediction with waypoint poses in rig frame coordinates
             (x forward, y left, z up). Models that plan in the ground plane
-            build it with :meth:`ModelPrediction.from_planar`, deriving the
+            build it with :meth:`TrajectoryPrediction.from_planar`, deriving the
             headings with :meth:`_compute_headings_from_trajectory` when they
             do not natively output them.
+            Actuation models return :class:`ActuationPrediction` instead.
 
         Raises:
             ValueError: If camera_images keys don't match expected cameras
@@ -275,7 +303,7 @@ class BaseTrajectoryModel(ABC):
 
     def predict_batch(
         self, prediction_inputs: list[PredictionInput]
-    ) -> list[ModelPrediction]:
+    ) -> list[TrajectoryPrediction | ActuationPrediction]:
         """Generate predictions for a batch of inputs.
 
         Default implementation calls :meth:`predict` sequentially.

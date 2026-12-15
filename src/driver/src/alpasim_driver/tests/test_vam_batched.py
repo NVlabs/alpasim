@@ -22,8 +22,8 @@ import torchvision.transforms.v2.functional as TF
 from alpasim_driver.models.base import (
     CameraFrame,
     DriveCommand,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from alpasim_driver.models.vam_model import VAMModel
 
@@ -128,7 +128,7 @@ class TestPredictBatch:
     """Tests targeting the future batched predict_batch implementation."""
 
     def test_single_input_returns_single_result(self, vam_model):
-        """predict_batch with 1 input returns 1 ModelPrediction with correct shapes."""
+        """predict_batch with 1 input returns 1 TrajectoryPrediction with correct shapes."""
         model, _, _ = vam_model
         inp = _make_prediction_input()
 
@@ -136,12 +136,12 @@ class TestPredictBatch:
 
         assert len(results) == 1
         pred = results[0]
-        assert isinstance(pred, ModelPrediction)
+        assert isinstance(pred, TrajectoryPrediction)
         assert pred.selected_positions.shape == (6, 3)
         assert pred.selected_rotations.shape == (6, 3, 3)
 
     def test_batch_returns_correct_count(self, vam_model):
-        """predict_batch with 4 inputs returns 4 ModelPredictions with correct shapes."""
+        """predict_batch with 4 inputs returns 4 TrajectoryPredictions with correct shapes."""
         model, _, _ = vam_model
         inputs = [
             _make_prediction_input(base_ts=1_000_000 * (i + 1), seed=i * CONTEXT_LENGTH)
@@ -152,7 +152,7 @@ class TestPredictBatch:
 
         assert len(results) == 4
         for pred in results:
-            assert isinstance(pred, ModelPrediction)
+            assert isinstance(pred, TrajectoryPrediction)
             assert pred.selected_positions.shape == (6, 3)
             assert pred.selected_rotations.shape == (6, 3, 3)
 
@@ -204,7 +204,7 @@ class TestPredictBatch:
         model, _, _ = vam_model
         inp = _make_prediction_input()
 
-        sentinel = ModelPrediction.from_planar(np.zeros((6, 2)), np.zeros(6))
+        sentinel = TrajectoryPrediction.from_planar(np.zeros((6, 2)), np.zeros(6))
         with mock.patch.object(
             model, "predict_batch", return_value=[sentinel]
         ) as mock_pb:

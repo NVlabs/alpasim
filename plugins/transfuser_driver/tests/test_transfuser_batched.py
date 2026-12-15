@@ -20,8 +20,8 @@ import torch
 from alpasim_driver.models.base import (
     CameraFrame,
     DriveCommand,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from alpasim_transfuser.transfuser_model import TransfuserModel
 
@@ -136,7 +136,7 @@ class TestPredictBatch:
     """Tests targeting the batched predict_batch implementation."""
 
     def test_single_input_returns_single_result(self, transfuser_model):
-        """predict_batch with 1 input returns 1 ModelPrediction."""
+        """predict_batch with 1 input returns 1 TrajectoryPrediction."""
         model, _ = transfuser_model
         inp = _make_prediction_input()
 
@@ -144,12 +144,12 @@ class TestPredictBatch:
 
         assert len(results) == 1
         pred = results[0]
-        assert isinstance(pred, ModelPrediction)
+        assert isinstance(pred, TrajectoryPrediction)
         assert pred.selected_positions.shape == (N_WAYPOINTS, 3)
         assert pred.selected_rotations.shape == (N_WAYPOINTS, 3, 3)
 
     def test_batch_returns_correct_count(self, transfuser_model):
-        """predict_batch with 4 inputs returns 4 ModelPredictions."""
+        """predict_batch with 4 inputs returns 4 TrajectoryPredictions."""
         model, _ = transfuser_model
         inputs = [_make_prediction_input(seed=i * NUM_CAMERAS) for i in range(4)]
 
@@ -157,7 +157,7 @@ class TestPredictBatch:
 
         assert len(results) == 4
         for pred in results:
-            assert isinstance(pred, ModelPrediction)
+            assert isinstance(pred, TrajectoryPrediction)
             assert pred.selected_positions.shape == (N_WAYPOINTS, 3)
             assert pred.selected_rotations.shape == (N_WAYPOINTS, 3, 3)
 
@@ -208,7 +208,7 @@ class TestPredictBatch:
         model, _ = transfuser_model
         inp = _make_prediction_input()
 
-        sentinel = ModelPrediction.from_planar(
+        sentinel = TrajectoryPrediction.from_planar(
             np.zeros((N_WAYPOINTS, 2)), np.zeros(N_WAYPOINTS)
         )
         with mock.patch.object(

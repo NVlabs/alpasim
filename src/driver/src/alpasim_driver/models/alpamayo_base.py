@@ -22,8 +22,8 @@ from .base import (
     CameraImages,
     DriveCommand,
     ModelInputValidationError,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from .trajectory_selection import (
     TrajectorySelectionStrategy,
@@ -478,7 +478,7 @@ class AlpamayoBaseModel(BaseTrajectoryModel):
     # Main prediction
     # ------------------------------------------------------------------
 
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
         """Generate trajectory prediction.
 
         Uses camera images and ego pose history.  Command, speed, and
@@ -597,7 +597,7 @@ class AlpamayoBaseModel(BaseTrajectoryModel):
                 reasoning_text,
             )
 
-        return ModelPrediction(
+        return TrajectoryPrediction(
             plan_positions=plan_positions,
             plan_rotations=plan_rotations,
             selected_index=select_ix,

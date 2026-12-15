@@ -13,15 +13,14 @@ This package provides:
 - MPCGains: Cost function weights for MPC
 
 Example usage:
-    from alpasim_controller import create_system, System, LinearMPC, MPCGains, MPCImplementation
+    from alpasim_controller import ControllerConfig, LinearMPC, MPCGains, System, create_system
 
     # Using factory function (recommended for most cases)
     system = create_system(log_file, initial_state, ControllerConfig())
 
     # Or with explicit controller injection and custom gains
     gains = MPCGains(heading_weight=2.0)
-    controller = LinearMPC(gains=gains)
-    system = System(log_file, initial_state, controller)
+    system = System(log_file, initial_state, controller_factory=lambda: LinearMPC(gains=gains))
 """
 
 from alpasim_controller.mpc_controller import (

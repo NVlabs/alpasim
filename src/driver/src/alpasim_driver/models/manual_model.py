@@ -35,7 +35,12 @@ import numpy as np
 import torch
 
 from ..schema import ModelConfig
-from .base import BaseTrajectoryModel, DriveCommand, ModelPrediction, PredictionInput
+from .base import (
+    BaseTrajectoryModel,
+    DriveCommand,
+    PredictionInput,
+    TrajectoryPrediction,
+)
 
 # Suppress pygame welcome message and deprecation warnings
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -771,7 +776,7 @@ class ManualModel(BaseTrajectoryModel):
             # Heading at each time point (tangent to the arc)
             return angular_velocity * times
 
-    def predict(self, prediction_input: PredictionInput) -> ModelPrediction:
+    def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
         """Generate trajectory prediction based on keyboard input.
 
         Called from the `ego-driver-worker` thread. This method synchronizes
@@ -783,7 +788,7 @@ class ManualModel(BaseTrajectoryModel):
         acceleration, and ego pose history are unused.
 
         Returns:
-            ModelPrediction with curved trajectory in rig frame.
+            TrajectoryPrediction with curved trajectory in rig frame.
         """
         self._validate_cameras(prediction_input.camera_images)
 
@@ -822,7 +827,7 @@ class ManualModel(BaseTrajectoryModel):
             # Return zero trajectory to stop the vehicle
             trajectory_xy = np.zeros((self._num_waypoints, 2))
             headings = np.zeros(self._num_waypoints)
-            return ModelPrediction.from_planar(trajectory_xy, headings)
+            return TrajectoryPrediction.from_planar(trajectory_xy, headings)
 
         # Use target speed from keyboard, with minimum for trajectory generation
         # If speed is very low, use a small value to generate valid trajectory
@@ -844,4 +849,4 @@ class ManualModel(BaseTrajectoryModel):
             prediction_input.command.name,
         )
 
-        return ModelPrediction.from_planar(trajectory_xy, headings)
+        return TrajectoryPrediction.from_planar(trajectory_xy, headings)

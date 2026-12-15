@@ -5,7 +5,7 @@
 
 Opens the per-step StepContext, gathers observations (egopose, route,
 navigation instruction, recording ground truth), queries the driver, and writes
-the transformed trajectory into the context for downstream pipeline events.
+the selected trajectory or actuator command into the downstream context.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import logging
 import time
 
 import numpy as np
+from alpasim_grpc.v0.common_pb2 import ActuationCommands
 from alpasim_runtime.events.base import (
     EndSimulationException,
     EventPriority,
@@ -196,7 +197,7 @@ class PolicyEvent(RecurringEvent):
 
         if ctx.force_gt and state.unbound.skip_driver_during_force_gt:
             state.data_sensorsim_to_driver = None
-            state.step_context.driver_trajectory = controller_reference_trajectory(
+            state.step_context.driver_command = controller_reference_trajectory(
                 state.force_gt_trajectory,
                 step_start_us,
                 state.unbound.control_timestep_us,
@@ -204,7 +205,7 @@ class PolicyEvent(RecurringEvent):
             return
 
         # --- Driver query ---
-        drive_trajectory_noisy, terminate_session = await svc.driver.drive(
+        command, terminate_session = await svc.driver.drive(
             time_now_us=step_start_us,
             time_query_us=target_time_us,
             renderer_data=state.data_sensorsim_to_driver,
@@ -218,10 +219,11 @@ class PolicyEvent(RecurringEvent):
             raise EndSimulationException()
 
         # --- Transform from noisy to true local frame ---
-        drive_trajectory = transform_trajectory_from_noisy_to_true_local_frame(
-            state, drive_trajectory_noisy
+        state.step_context.driver_command = (
+            command
+            if isinstance(command, ActuationCommands)
+            else transform_trajectory_from_noisy_to_true_local_frame(state, command)
         )
-        state.step_context.driver_trajectory = drive_trajectory
 
 
 def assert_sensors_up_to_date(

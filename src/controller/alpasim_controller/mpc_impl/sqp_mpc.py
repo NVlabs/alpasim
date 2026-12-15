@@ -17,7 +17,8 @@ from alpasim_controller.mpc_controller import (
     MPCController,
     MPCGains,
 )
-from alpasim_controller.vehicle_model import VehicleModel, integrate_vehicle_state
+from alpasim_controller.vehicle_model import integrate_vehicle_state
+from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 from scipy import sparse
 
 logger = logging.getLogger(__name__)
@@ -46,12 +47,12 @@ class SQPMPC(MPCController):
 
     def __init__(
         self,
-        vehicle_params: VehicleModel.Parameters | None = None,
+        vehicle_params: SingleTrackBicycleModelParameters | None = None,
         gains: MPCGains | None = None,
         n_horizon: int = DEFAULT_N_HORIZON,
         dt_mpc: float = DEFAULT_DT_MPC,
     ):
-        self._vehicle_params = vehicle_params or VehicleModel.Parameters()
+        self._vehicle_params = vehicle_params or SingleTrackBicycleModelParameters()
         self._gains = gains or MPCGains()
         if self._gains.sqp_max_iterations <= 0:
             raise ValueError("sqp_max_iterations must be positive")

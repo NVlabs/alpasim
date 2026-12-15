@@ -84,6 +84,42 @@ message VersionId {
     // any additional data such as hardware config?
 }
 
+// A command sample at an absolute simulation timestamp, independent of pose frames.
+message ActuationCommand {
+    fixed64 timestamp_us = 1;
+    // Desired longitudinal acceleration at the center of gravity, positive forward.
+    double acceleration_mps2 = 2;
+    // Front road-wheel angle, positive left; this is not a steering-wheel angle.
+    double front_steering_angle_rad = 3;
+}
+
+message ActuationCommands {
+    // At least two finite samples with strictly increasing timestamps. Commands
+    // are linearly interpolated in time, with no extrapolation or endpoint hold.
+    // Samples must cover the entire requested vehicle propagation interval.
+    repeated ActuationCommand commands = 1;
+}
+
+// Parameters of the controller's forward-only planar dynamic bicycle model.
+// Steering and acceleration commands pass through first-order actuator dynamics.
+message SingleTrackBicycleModelParams {
+    double mass_kg = 1;
+    double yaw_inertia_kg_m2 = 2;
+    double rig_to_cg_m = 3; // CG is this far ahead of the rig/rear-axle origin.
+    double wheelbase_m = 4;
+    // Per-tire stiffnesses; the bicycle model uses twice each value per axle.
+    double front_cornering_stiffness_n_per_rad = 5;
+    double rear_cornering_stiffness_n_per_rad = 6;
+    double steering_time_constant_s = 7;
+    double acceleration_time_constant_s = 8;
+}
+
+message VehicleModelParams {
+    oneof model {
+        SingleTrackBicycleModelParams single_track_bicycle = 1;
+    }
+}
+
 message SessionRequestStatus {} // empty; reserved name in case we want to extend it in the future
 
 message AvailableScenesReturn {

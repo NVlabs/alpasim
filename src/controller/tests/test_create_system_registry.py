@@ -9,7 +9,7 @@ import tempfile
 import pytest
 from alpasim_controller.mpc_controller import ControllerConfig, MPCImplementation
 from alpasim_controller.system import create_system
-from alpasim_grpc.v0 import common_pb2
+from alpasim_grpc.v0 import common_pb2, controller_pb2
 
 
 def _make_initial_state() -> common_pb2.StateAtTime:
@@ -37,7 +37,7 @@ def _make_initial_state() -> common_pb2.StateAtTime:
     ],
 )
 def test_create_system_via_registry(mpc_impl: MPCImplementation) -> None:
-    """create_system() returns a System with a controller from the plugin registry."""
+    """A trajectory request creates the selected MPC through the plugin registry."""
     with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False) as f:
         log_file = f.name
     try:
@@ -47,8 +47,24 @@ def test_create_system_via_registry(mpc_impl: MPCImplementation) -> None:
             initial_state=initial_state,
             controller_config=ControllerConfig(mpc_implementation=str(mpc_impl)),
         )
-        assert system is not None
-        assert hasattr(system, "_controller")
+        trajectory = common_pb2.Trajectory(
+            poses=[
+                common_pb2.PoseAtTime(
+                    timestamp_us=t,
+                    pose=common_pb2.Pose(
+                        vec=common_pb2.Vec3(x=t / 200_000), quat=common_pb2.Quat(w=1)
+                    ),
+                )
+                for t in [0, 100_000, 200_000]
+            ]
+        )
+        system.run_controller_and_vehicle_model(
+            controller_pb2.RunControllerAndVehicleModelRequest(
+                state=initial_state,
+                future_time_us=100_000,
+                planned_trajectory_in_rig=trajectory,
+            )
+        )
         assert hasattr(system._controller, "compute_control")
     finally:
         if os.path.exists(log_file):

@@ -12,17 +12,20 @@ from ..main import DriveJob, EgoDriverService
 from ..models.alpamayo1_5_model import Alpamayo15Model
 from ..models.alpamayo1_model import Alpamayo1Model
 from ..models.alpamayo_base import AlpamayoBaseModel
-from ..models.base import DriveCommand, ModelPrediction, PredictionInput
+from ..models.base import DriveCommand, PredictionInput, TrajectoryPrediction
 
 
 class _CapturingModel:
     def __init__(self) -> None:
         self.inputs: list[PredictionInput] = []
 
-    def predict_batch(self, inputs: list[PredictionInput]) -> list[ModelPrediction]:
+    def predict_batch(
+        self, inputs: list[PredictionInput]
+    ) -> list[TrajectoryPrediction]:
         self.inputs.extend(inputs)
         return [
-            ModelPrediction.from_planar(np.zeros((0, 2)), np.zeros(0)) for _ in inputs
+            TrajectoryPrediction.from_planar(np.zeros((0, 2)), np.zeros(0))
+            for _ in inputs
         ]
 
 
@@ -49,6 +52,7 @@ def test_run_batch_assigns_consecutive_per_session_inference_seeds() -> None:
         last_selected_plan=None,
         route=None,
         navigation=None,
+        vehicle_model_params=None,
         frames_trail_request_warned=False,
     )
 

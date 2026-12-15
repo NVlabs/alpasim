@@ -25,6 +25,7 @@ import torch
 from alpasim_grpc import API_VERSION_MESSAGE
 from alpasim_grpc.v0 import sensorsim_pb2
 from alpasim_grpc.v0.common_pb2 import (
+    ActuationCommands,
     DynamicState,
     Empty,
     PoseAtTime,
@@ -50,9 +51,14 @@ from alpasim_grpc.v0.egodriver_pb2_grpc import (
     add_EgodriverServiceServicer_to_server,
 )
 from alpasim_plugins.plugins import models as model_registry
+from alpasim_utils.actuation import validate_actuation_commands
 from alpasim_utils.geometry import Pose as GeometryPose
 from alpasim_utils.geometry import Trajectory as GeometryTrajectory
 from alpasim_utils.geometry import pose_from_grpc, pose_to_grpc_at_time
+from alpasim_utils.vehicle_parameters import (
+    VehicleModelParameters,
+    vehicle_model_parameters_from_grpc,
+)
 from omegaconf import OmegaConf
 from PIL import Image
 from torchvision.io import decode_jpeg
@@ -62,11 +68,12 @@ import grpc
 from .frame_cache import FrameCache
 from .models import DriveCommand
 from .models.base import (
+    ActuationPrediction,
     BaseTrajectoryModel,
     CameraImages,
     ModelInputValidationError,
-    ModelPrediction,
     PredictionInput,
+    TrajectoryPrediction,
 )
 from .models.manual_model import ManualModel
 from .navigation import determine_command_from_route
@@ -169,7 +176,7 @@ class DriveJob:
     command: DriveCommand
     pose: PoseAtTime | None
     timestamp_us: int
-    result: Future[ModelPrediction]
+    result: Future[TrajectoryPrediction | ActuationPrediction]
 
 
 @dataclass
@@ -181,6 +188,7 @@ class Session:
     debug_scene_id: str
 
     frame_caches: dict[str, FrameCache]
+    vehicle_model_params: VehicleModelParameters | None = None
     rectification_cfg: dict[str, RectificationTargetConfig] | None = None
     rectification_camera_specs: dict[
         str, sensorsim_pb2.AvailableCamerasReturn.AvailableCamera
@@ -287,6 +295,11 @@ class Session:
             seed=request.random_seed,
             debug_scene_id=debug_scene_id,
             frame_caches=frame_caches,
+            vehicle_model_params=(
+                vehicle_model_parameters_from_grpc(vehicle.vehicle_model_params)
+                if vehicle.HasField("vehicle_model_params")
+                else None
+            ),
             rectification_cfg=cfg.rectification,
             rectification_camera_specs={
                 logical_id: camera_specs[logical_id]
@@ -720,7 +733,9 @@ class EgoDriverService(EgodriverServiceServicer):
             frame = frame.cpu().numpy()
         Image.fromarray(frame).save(output_path)
 
-    def _run_batch(self, batch: list[DriveJob]) -> list[ModelPrediction]:
+    def _run_batch(
+        self, batch: list[DriveJob]
+    ) -> list[TrajectoryPrediction | ActuationPrediction]:
         """Run inference for a batch of jobs using the model abstraction.
 
         Builds a PredictionInput per job and delegates to predict_batch(),
@@ -744,6 +759,7 @@ class EgoDriverService(EgodriverServiceServicer):
                     previous_plan=job.session.last_selected_plan,
                     route=job.session.route,
                     navigation=job.session.navigation,
+                    vehicle_model_params=job.session.vehicle_model_params,
                 )
             )
 
@@ -752,7 +768,11 @@ class EgoDriverService(EgodriverServiceServicer):
         for job, prediction in zip(batch, predictions, strict=True):
             # Carry the plan into the next inference of this session so the model
             # can keep its trajectory choice consistent across planning cycles.
-            job.session.last_selected_plan = prediction.selected_plan
+            job.session.last_selected_plan = (
+                prediction.selected_plan
+                if isinstance(prediction, TrajectoryPrediction)
+                else None
+            )
 
         return predictions
 
@@ -999,7 +1019,7 @@ class EgoDriverService(EgodriverServiceServicer):
                 trajectory=empty_traj,
             )
 
-        future: Future[ModelPrediction] = Future()
+        future: Future[TrajectoryPrediction | ActuationPrediction] = Future()
         job = DriveJob(
             session_id=request.session_uuid,
             session=session,
@@ -1025,6 +1045,35 @@ class EgoDriverService(EgodriverServiceServicer):
             if context is not None:
                 context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
             raise
+
+        if isinstance(prediction, ActuationPrediction):
+            commands = ActuationCommands()
+            try:
+                for sample in prediction.commands:
+                    commands.commands.add(
+                        timestamp_us=request.time_now_us + sample.time_offset_us,
+                        acceleration_mps2=sample.acceleration_mps2,
+                        front_steering_angle_rad=sample.front_steering_angle_rad,
+                    )
+                validate_actuation_commands(
+                    commands, request.time_now_us, request.time_query_us
+                )
+            except (ValueError, TypeError) as exc:
+                logger.error("Model returned invalid actuation commands: %s", exc)
+                if context is not None:
+                    context.abort(grpc.StatusCode.INTERNAL, str(exc))
+                raise
+            return DriveResponse(
+                actuation_commands=commands,
+                debug_info=DriveResponse.DebugInfo(
+                    unstructured_debug_info=pickle.dumps(
+                        {
+                            "command_name": session.current_command.name,
+                            "reasoning_text": prediction.reasoning_text,
+                        }
+                    )
+                ),
+            )
 
         # Convert model prediction to Alpasim trajectory format
         alpasim_traj: Trajectory = self._convert_prediction_to_alpasim_trajectory(
@@ -1057,7 +1106,7 @@ class EgoDriverService(EgodriverServiceServicer):
 
     def _convert_prediction_to_alpasim_trajectory(
         self,
-        prediction: ModelPrediction,
+        prediction: TrajectoryPrediction,
         current_pose: PoseAtTime,
         time_now_us: int,
     ) -> Trajectory:
@@ -1115,7 +1164,7 @@ class EgoDriverService(EgodriverServiceServicer):
 
     def _prediction_reference(
         self,
-        prediction: ModelPrediction,
+        prediction: TrajectoryPrediction,
         current_pose: PoseAtTime,
         time_now_us: int,
     ) -> tuple[GeometryPose, int, np.ndarray]:
@@ -1144,7 +1193,7 @@ class EgoDriverService(EgodriverServiceServicer):
             )
         if any(value is None for value in reference_fields):
             raise ValueError(
-                "ModelPrediction must provide model_t0_us, "
+                "TrajectoryPrediction must provide model_t0_us, "
                 "pose_local_to_rig_t0, and waypoint_timestamps_us together."
             )
 
@@ -1159,7 +1208,7 @@ class EgoDriverService(EgodriverServiceServicer):
 
     def _sampled_alpasim_trajectories(
         self,
-        prediction: ModelPrediction,
+        prediction: TrajectoryPrediction,
         current_pose: PoseAtTime,
         time_now_us: int,
     ) -> list[Trajectory]:

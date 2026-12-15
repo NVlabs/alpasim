@@ -308,7 +308,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=200_000,
             target_time_us=300_000,
             force_gt=False,
-            driver_trajectory=ref_trajectory,
+            driver_command=ref_trajectory,
         )
         rollout_state.step_context = ctx
 
@@ -321,7 +321,7 @@ class TestControllerAndEgoPhysicsPipeline:
 
         mock_controller.run_controller_and_vehicle.assert_awaited_once()
         call_kwargs = mock_controller.run_controller_and_vehicle.call_args.kwargs
-        assert call_kwargs["rig_reference_trajectory_in_rig"] is not None
+        assert call_kwargs["command"] is not None
 
     @pytest.mark.asyncio
     async def test_controller_event_uses_gt_reference_during_force_gt(
@@ -331,7 +331,7 @@ class TestControllerAndEgoPhysicsPipeline:
         mock_controller: AsyncMock,
     ):
         """Force-GT should feed GT reference even when policy produced a driver trajectory."""
-        driver_trajectory = Trajectory.from_poses(
+        driver_command = Trajectory.from_poses(
             np.array([100_000, 200_000], dtype=np.uint64),
             [
                 Pose(
@@ -348,7 +348,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=100_000,
             target_time_us=200_000,
             force_gt=True,
-            driver_trajectory=driver_trajectory,
+            driver_command=driver_command,
         )
         rollout_state.step_context = ctx
         rollout_state.ego_trajectory = rollout_state.ego_trajectory.clip(0, 100_001)
@@ -378,7 +378,7 @@ class TestControllerAndEgoPhysicsPipeline:
             100_000,
             rollout_state.unbound.control_timestep_us,
         ).transform(rollout_state.ego_trajectory.last_pose.inverse())
-        actual_reference = call_kwargs["rig_reference_trajectory_in_rig"]
+        actual_reference = call_kwargs["command"]
         np.testing.assert_array_equal(
             actual_reference.timestamps_us,
             expected_reference.timestamps_us,
@@ -408,7 +408,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=200_000,
             target_time_us=300_000,
             force_gt=True,
-            driver_trajectory=MagicMock(timestamps_us=[]),
+            driver_command=MagicMock(timestamps_us=[]),
         )
 
         event = ControllerEvent(
@@ -442,7 +442,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=0,
             target_time_us=handoff_us,
             force_gt=True,
-            driver_trajectory=simple_trajectory,
+            driver_command=simple_trajectory,
         )
         await ControllerEvent(
             timestamp_us=0,
@@ -458,7 +458,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=handoff_us,
             target_time_us=2 * handoff_us,
             force_gt=False,
-            driver_trajectory=simple_trajectory,
+            driver_command=simple_trajectory,
         )
         await ControllerEvent(
             timestamp_us=handoff_us,
@@ -485,7 +485,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=2 * handoff_us,
             target_time_us=3 * handoff_us,
             force_gt=False,
-            driver_trajectory=simple_trajectory,
+            driver_command=simple_trajectory,
         )
         await ControllerEvent(
             timestamp_us=2 * handoff_us,
@@ -516,7 +516,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=0,
             target_time_us=target_time_us,
             force_gt=True,
-            driver_trajectory=simple_trajectory,
+            driver_command=simple_trajectory,
         )
         await ControllerEvent(
             timestamp_us=0,
@@ -554,7 +554,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=100_000,
             target_time_us=300_000,
             force_gt=True,
-            driver_trajectory=MagicMock(timestamps_us=[]),
+            driver_command=MagicMock(timestamps_us=[]),
         )
 
         event = ControllerEvent(
@@ -596,7 +596,7 @@ class TestControllerAndEgoPhysicsPipeline:
             step_start_us=100_000,
             target_time_us=200_000,
             force_gt=True,
-            driver_trajectory=MagicMock(timestamps_us=[]),
+            driver_command=MagicMock(timestamps_us=[]),
         )
 
         event = ControllerEvent(
@@ -795,14 +795,14 @@ class TestControllerAndEgoPhysicsPipeline:
         assert pose.vec3.tolist() == [2.0, 1.0, 0.0]
 
     @pytest.mark.asyncio
-    async def test_policy_event_creates_step_context_with_driver_trajectory(
+    async def test_policy_event_creates_step_context_with_driver_command(
         self,
         rollout_state: RolloutState,
         service_bundle: ServiceBundle,
         mock_driver: AsyncMock,
         simple_trajectory: Trajectory,
     ):
-        """PolicyEvent creates a StepContext and writes driver_trajectory to it."""
+        """PolicyEvent creates a StepContext and writes driver_command to it."""
         drive_traj = simple_trajectory.clip(200_000, 300_001)
         mock_driver.drive.return_value = (drive_traj, False)
 
@@ -820,7 +820,7 @@ class TestControllerAndEgoPhysicsPipeline:
         await event.run(rollout_state, queue)
 
         assert rollout_state.step_context is not None
-        assert rollout_state.step_context.driver_trajectory is not None
+        assert rollout_state.step_context.driver_command is not None
         assert rollout_state.step_context.step_start_us == 200_000
         assert rollout_state.step_context.target_time_us == 300_000
 
@@ -1243,7 +1243,7 @@ class TestPolicyEventPipelineIntegration:
         mock_driver: AsyncMock,
         simple_trajectory: Trajectory,
     ):
-        """PolicyEvent creates StepContext with driver_trajectory."""
+        """PolicyEvent creates StepContext with driver_command."""
         drive_traj = simple_trajectory.clip(200_000, 300_001)
         mock_driver.drive.return_value = (drive_traj, False)
 
@@ -1256,7 +1256,7 @@ class TestPolicyEventPipelineIntegration:
         assert ctx is not None
         assert ctx.step_start_us == 200_000
         assert ctx.target_time_us == 300_000
-        assert ctx.driver_trajectory is not None
+        assert ctx.driver_command is not None
 
     @pytest.mark.asyncio
     async def test_handle_reschedules_with_advanced_timestamp(

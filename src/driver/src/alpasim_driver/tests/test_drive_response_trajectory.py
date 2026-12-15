@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from alpasim_driver.main import EgoDriverService
-from alpasim_driver.models.base import ModelPrediction
+from alpasim_driver.models.base import TrajectoryPrediction
 from alpasim_utils.geometry import Pose, pose_from_grpc, pose_to_grpc_at_time
 
 CURRENT_POSITION = np.array([10.0, 20.0, 30.0])
@@ -32,8 +32,8 @@ PLAN_POSITIONS = np.array(
 )
 
 
-def _prediction() -> ModelPrediction:
-    return ModelPrediction(
+def _prediction() -> TrajectoryPrediction:
+    return TrajectoryPrediction(
         plan_positions=PLAN_POSITIONS,
         plan_rotations=np.stack([TILTED_ROTATIONS, TILTED_ROTATIONS]),
         selected_index=1,

@@ -862,6 +862,15 @@ def aggregate_and_write_metrics_results_txt(
         processing_warnings.append(msg)
 
     df_wide_modified = df_wide
+    # An online map covers the time from its first to its last snapshot, and a rollout
+    # can start a little earlier or run a few steps longer. Those steps are outside
+    # the scoring window, like warmup: the drive has no unknown outcome there.
+    if "online_map_selection_reason" in df_wide.columns:
+        df_wide_modified = df_wide.filter(
+            pl.col("online_map_selection_reason").ne_missing(
+                float(SelectionReason.TIME)
+            )
+        )
     incident_cutoff = RemoveTimestepsAfterEvent(
         (pl.col("offroad_or_collision") > 0) | _rule_failure(df_wide)
     )
@@ -877,7 +886,7 @@ def aggregate_and_write_metrics_results_txt(
         agg_function_df,
     )
 
-    # An unknown step that survives warmup / GT-distance filtering leaves its rollout
+    # An unknown step that survives the filtering above leaves its rollout
     # without a determinate outcome. Exclude such rollouts whole, whatever they observed,
     # so aggregates do not depend on which outcomes were observable, and report them as
     # failed rollouts. The frame tables keep them for diagnostics and video rendering.
