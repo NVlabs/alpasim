@@ -2238,6 +2238,8 @@ class AggregationType(StrEnum):
     def get_polars_agg_expr(self, col_name: str) -> pl.Expr:
         """Return the Polars aggregation expression for this aggregation type.
 
+        Nulls (invalid steps) are skipped.
+
         Args:
             col_name: The column name to aggregate.
 
@@ -2253,7 +2255,7 @@ class AggregationType(StrEnum):
         elif self == AggregationType.MIN:
             return pl.col(col_name).min()
         elif self == AggregationType.LAST:
-            return pl.col(col_name).last()
+            return pl.col(col_name).drop_nulls().last()
         elif self == AggregationType.P90:
             return pl.col(col_name).quantile(0.9, interpolation="linear")
         else:
@@ -2273,10 +2275,9 @@ class MetricReturn:
     timestamps_us: list[int]
     values: list[float | bool]
     # The valid field can be used when the computation of a metric is impossible
-    # for some timesteps. This can then be used in aggregation (not implemented
-    # yet). For example, computing a stop-sign metric only makes sense if we're
-    # close to a stop-sign. Any aggregation of a stop-sign metric should take
-    # into account how many stop-signs we actually encountered.
+    # for some timesteps. For example, computing a stop-sign metric only makes sense
+    # if we're close to a stop-sign. Any aggregation of a stop-sign metric should
+    # take into account how many stop-signs we actually encountered.
     valid: list[bool]
     # How should the values be aggregated over the simulation time?
     time_aggregation: AggregationType

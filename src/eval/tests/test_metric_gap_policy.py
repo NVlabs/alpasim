@@ -82,3 +82,55 @@ def test_persisted_unknown_steps_exclude_only_their_rollouts(
         (row["run_uuid"], row["scene_key"], row["rollout_id"]): row["custom_event"]
         for row in result.df_wide_avg_t.iter_rows(named=True)
     } == expected
+
+
+@pytest.mark.parametrize("time_aggregation", AggregationType)
+def test_steps_where_a_metric_does_not_apply_are_skipped(
+    unified_metrics_df, time_aggregation  # noqa: F811
+):
+    """Offline aggregation reads the same valid steps as ``MetricReturn.aggregate``."""
+    # End no scoring window early, so that every step below is aggregated.
+    source = unified_metrics_df.filter(pl.col("run_uuid") == "uuid1").with_columns(
+        pl.when(pl.col("name").str.contains("collision|offroad"))
+        .then(0.0)
+        .otherwise(pl.col("values"))
+        .alias("values")
+    )
+    values_and_valid = {
+        ("clip1@t0=AUTO", "rollout1"): ([math.inf, 3.0, 1.0], [False, True, True]),
+        ("clip1@t0=AUTO", "rollout2"): ([3.0, math.nan, 1.0], [True, False, True]),
+        ("clip2@t0=AUTO", "rollout1"): ([3.0, 1.0, math.inf], [True, True, False]),
+        ("clip2@t0=AUTO", "rollout2"): ([math.inf] * 3, [False] * 3),
+    }
+    metric_frames = []
+    expected = {}
+    for (scene_key, rollout_id), (values, valid) in values_and_valid.items():
+        metric = MetricReturn(
+            name="custom_distance",
+            timestamps_us=[1000, 2000, 3000],
+            values=values,
+            valid=valid,
+            time_aggregation=time_aggregation,
+        )
+        metric_frames.append(
+            create_metrics_dataframe(
+                [metric], scene_key, rollout_id, "uuid1", "test_run_1"
+            )
+        )
+        expected[scene_key, rollout_id] = metric.aggregate() if any(valid) else None
+
+    result = aggregate_and_write_metrics_results_txt(
+        pl.concat([source, *metric_frames], how="diagonal")
+    )
+    assert {
+        (row["scene_key"], row["rollout_id"]): row["custom_distance"]
+        for row in result.df_wide_avg_t.iter_rows(named=True)
+    } == pytest.approx(expected)
+    # Averaged over scenes, then over rollouts, without the never-valid rollout.
+    first_rollout = (
+        expected["clip1@t0=AUTO", "rollout1"] + expected["clip2@t0=AUTO", "rollout1"]
+    ) / 2
+    second_rollout = expected["clip1@t0=AUTO", "rollout2"]
+    assert result.df_wide_avg_t_clip_rollout["custom_distance"].item() == pytest.approx(
+        (first_rollout + second_rollout) / 2
+    )
