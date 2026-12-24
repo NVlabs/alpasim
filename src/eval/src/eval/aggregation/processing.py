@@ -820,23 +820,10 @@ def aggregate_and_write_metrics_results_txt(
     metrics_df = _normalize_invalid_is_unknown(metrics_df)
     df_long, trajectory_uid_df = add_rollout_and_trajectory_uids(metrics_df)
 
-    # An unknown step has no value, so modifiers cannot read an event into it.
+    # An invalid step has no value: aggregation over time skips it, and modifiers
+    # cannot read an event into it.
     df_long = df_long.with_columns(
-        pl.when(
-            (
-                pl.col("invalid_is_unknown")
-                | pl.col("name").is_in(
-                    [
-                        "scenario_rules_stop_sign_violation_any",
-                        "scenario_rules_traffic_light_violation_any",
-                    ]
-                )
-            )
-            & ~pl.col("valid")
-        )
-        .then(None)
-        .otherwise(pl.col("values"))
-        .alias("values")
+        pl.when(pl.col("valid")).then(pl.col("values")).alias("values")
     )
 
     agg_function_df = df_long.group_by("name").agg(

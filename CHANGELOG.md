@@ -2,6 +2,11 @@
 This document lists major updates which change UX and require adaptation.
 It should be sorted by date (more recent on top) and link to MRs which introduce the changes.
 
+## Metric aggregation skips invalid steps (24.12.26)
+
+- Run aggregation leaves out timesteps where a metric does not apply. A scene without
+  another actor no longer turns the run's `min_distance_to_obstacle_m` into `inf`.
+
 ## Driver actuation, online-map scoring and Slurm deployment (15.12.26)
 
 - Drivers can return acceleration and front-wheel steering commands. Custom
