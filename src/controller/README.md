@@ -57,7 +57,9 @@ There is no speed threshold, speed floor, or kinematic/dynamic blend in this upd
 Steering and acceleration actuators use their exact constant-command solution. Position uses
 trapezoidal velocities and midpoint heading, with `vy_rig = vy_cg - l_rig_to_cg * yaw_rate`
 at all speeds. Reported body-velocity derivatives are differences over the final integration
-substep, including the forward-speed clamp when stopping.
+substep, including the forward-speed clamp when stopping. The linear acceleration in the
+response also includes the `omega x v` term: it is the acceleration of the rig origin in the
+`local` frame, expressed in `rig` axes.
 
 The simulator, linear MPC, and SQP MPC share the discrete update. At the zero-speed clamp,
 symbolic predictors use the forward derivative. Nonlinear MPC retains implicit Radau

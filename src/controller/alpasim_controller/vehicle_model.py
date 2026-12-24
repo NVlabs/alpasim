@@ -100,8 +100,8 @@ class VehicleModel:
 
         Returns:
             Array of [d_vx_cg, d_vy_cg, d_yaw_rate] where:
-            - d_vx_cg: longitudinal acceleration at CG [m/s²]
-            - d_vy_cg: lateral acceleration at CG [m/s²]
+            - d_vx_cg: rate of change of the longitudinal CG velocity [m/s²]
+            - d_vy_cg: rate of change of the lateral CG velocity [m/s²]
             - d_yaw_rate: angular acceleration [rad/s²]
         """
         return self._accelerations

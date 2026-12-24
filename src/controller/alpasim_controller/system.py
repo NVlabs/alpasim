@@ -314,7 +314,8 @@ class System:
         - Velocity: v_rig = v_cg + omega × r_cg_to_rig
         - Acceleration: a_rig = a_cg + alpha × r_cg_to_rig + omega × (omega × r_cg_to_rig)
 
-        Where r_cg_to_rig = [-l_rig_to_cg, 0, 0] (CG is ahead of rig origin).
+        Where r_cg_to_rig = [-l_rig_to_cg, 0, 0] (CG is ahead of rig origin) and
+        a_cg = d(v_cg)/dt + omega × v_cg, because v_cg is expressed in rotating axes.
         """
         l_rig_to_cg = self._vehicle_model.parameters.l_rig_to_cg
         state = self._vehicle_model.state
@@ -325,8 +326,9 @@ class System:
         v_cg_y = state[4]  # Lateral velocity at CG
         yaw_rate = state[5]  # Angular velocity (yaw rate)
 
-        a_cg_x = accels[0]  # Longitudinal acceleration at CG (= state[7])
-        a_cg_y = accels[1]  # Lateral acceleration at CG
+        # Add omega × v_cg to the body-velocity derivatives
+        a_cg_x = accels[0] - yaw_rate * v_cg_y  # Longitudinal acceleration at CG
+        a_cg_y = accels[1] + yaw_rate * v_cg_x  # Lateral acceleration at CG
         d_yaw_rate = accels[2]  # Angular acceleration
 
         # Convert velocity from CG to rig frame:

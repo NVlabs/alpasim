@@ -2,6 +2,12 @@
 This document lists major updates which change UX and require adaptation.
 It should be sorted by date (more recent on top) and link to MRs which introduce the changes.
 
+## Ego acceleration in turns (24.12.26)
+
+- The ego acceleration that drivers receive while the controller drives now includes the
+  centripetal part, as it already did during force-GT. Before, its lateral component stayed
+  close to zero in a steady turn.
+
 ## Driver actuation, online-map scoring and Slurm deployment (15.12.26)
 
 - Drivers can return acceleration and front-wheel steering commands. Custom
