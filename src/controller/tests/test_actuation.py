@@ -14,6 +14,7 @@ from alpasim_controller.vehicle_model import VehicleModel
 from alpasim_grpc.v0 import common_pb2 as common
 from alpasim_grpc.v0 import controller_pb2 as controller
 from alpasim_plugins.plugins import mpc_controllers
+from alpasim_utils.geometry import pose_from_grpc
 from alpasim_utils.vehicle_parameters import SingleTrackBicycleModelParameters
 
 
@@ -116,6 +117,34 @@ def test_first_actuation_step_responds_from_recorded_handoff_state(tmp_path):
     np.testing.assert_allclose(
         system._vehicle_model.state[6:8], [expected_steering, expected_acceleration]
     )
+
+
+def test_reported_acceleration_matches_the_motion_in_a_turn(tmp_path):
+    """The second difference of the reported positions is the reference."""
+    dt_us = 50_000
+    request = _request(end=2_000_000, acceleration=1.0, steering=0.2)
+    request.pose_reporting_interval_us = dt_us
+    system = create_system(str(tmp_path / "s.csv"), request.state, ControllerConfig())
+    states = system.run_controller_and_vehicle_model(request).states
+
+    poses = [pose_from_grpc(s.pose_local_to_rig) for s in states]
+    yaw = np.array([pose.yaw() for pose in poses[1:-1]])
+    x_local, y_local = (
+        np.diff([pose.vec3[:2] for pose in poses], n=2, axis=0) / (dt_us * 1e-6) ** 2
+    ).T
+    expected = np.stack(
+        [
+            np.cos(yaw) * x_local + np.sin(yaw) * y_local,
+            -np.sin(yaw) * x_local + np.cos(yaw) * y_local,
+        ],
+        axis=1,
+    )
+    accelerations = [s.dynamic_state.linear_acceleration for s in states[1:-1]]
+    reported = np.array([[a.x, a.y] for a in accelerations])
+
+    # The first second contains the actuator and yaw transients.
+    assert expected[20:, 1].min() > 2.0
+    np.testing.assert_allclose(reported[20:], expected[20:], atol=0.02)
 
 
 def test_commands_are_interpolated_at_midpoints_and_split_at_knots(
